@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ideas board</h1>
+<div class="board">
+  {% for status in statuses %}
+  <section class="column" data-status="{{ status }}">
+    <h2>{{ status }} <span class="count">{{ columns[status]|length }}</span></h2>
+    {% for idea in columns[status] %}
+      {% include "_idea_card.html" %}
+    {% else %}
+      <p class="empty">no ideas</p>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

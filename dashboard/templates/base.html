@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trend Scout{% if page %} · {{ page }}{% endif %}</title>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <nav>
+    <span class="brand">Trend Scout</span>
+    <a href="/" class="{{ 'active' if page == 'ideas' }}">Ideas</a>
+    <a href="/trends" class="{{ 'active' if page == 'trends' }}">Trends</a>
+    <a href="/reports" class="{{ 'active' if page == 'reports' }}">Reports</a>
+    <a href="/health" class="{{ 'active' if page == 'health' }}">Run health</a>
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,31 @@
+---
+name: trend-scout
+description: Weekly market trend research for game and app ideas. Use when asked
+  for a trend report, market research, or new game or app ideas.
+---
+# Trend Scout weekly run
+
+You are producing the weekly Trend Scout report. The market data has already
+been collected by scripts; your job is to interpret it, generate grounded
+ideas, and validate/insert them.
+
+1. Run: `python3 /home/shiperus/trend-scout/bin/trends.py --days 7 --out /tmp/trends.json`.
+   If it exits non-zero, send "Trend Scout: trends.py failed" plus stderr and stop.
+2. Read /tmp/trends.json. It has: `window`, `rising_items`, `rising_categories`,
+   `new_entrants`, `complaint_clusters`, and `memory` (your past ideas + liked/rejected).
+3. For the top 5 `rising_categories`, use web search to find WHY each is rising
+   (a streamer, a platform change, a release, a news event). Keep 1-3 URLs each.
+4. Generate exactly 5 game ideas and 5 app ideas. Rules:
+   - Each idea cites at least 2 `ref` values from trends.json in `evidence`.
+   - Do not repeat or lightly reword anything in `memory.recent_idea_titles`.
+   - Lean toward themes in `memory.liked` and away from `memory.rejected`.
+   - Feasible for one developer: Godot/C# for games, Kotlin/Android for apps.
+5. Score each idea 1-5 for demand, gap, and feasibility, and estimate `mvp_weeks`
+   (1-26). Scores are integers.
+6. Write the result to /tmp/report.json, matching
+   /home/shiperus/trend-scout/schema/report.schema.json (exactly 10 ideas, 5 per
+   domain; every `evidence` array has >= 2 refs).
+7. Run: `python3 /home/shiperus/trend-scout/bin/ingest.py /tmp/report.json`.
+   If it fails, read the error, fix report.json once, and run it again.
+   If it fails twice, send "Trend Scout: ingest failed" with the error and stop.
+8. Reply with the Telegram digest printed by ingest.py, unchanged.

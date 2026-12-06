@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Trend Scout weekly report",
+  "description": "Validated LLM output inserted by ingest.py. Every idea cites at least two signal refs from that week's trends.json.",
+  "type": "object",
+  "required": ["report_date", "summary_md", "trends", "ideas"],
+  "properties": {
+    "report_date": {
+      "type": "string",
+      "description": "YYYY-MM-DD"
+    },
+    "summary_md": {
+      "type": "string",
+      "minLength": 1,
+      "description": "3-6 sentence overview of the week"
+    },
+    "trends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "domain", "sources"],
+        "properties": {
+          "name": { "type": "string" },
+          "domain": { "enum": ["game", "app"] },
+          "change_7d": { "type": "number" },
+          "why": { "type": "string" },
+          "sources": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "ideas": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["title", "domain", "pitch", "evidence", "scores", "mvp_weeks"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "domain": { "enum": ["game", "app"] },
+          "pitch": { "type": "string", "minLength": 1 },
+          "evidence": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string" }
+          },
+          "scores": {
+            "type": "object",
+            "required": ["demand", "gap", "feasibility"],
+            "properties": {
+              "demand": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "gap": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "feasibility": { "type": "integer", "minimum": 1, "maximum": 5 }
+            },
+            "additionalProperties": false
+          },
+          "mvp_weeks": { "type": "integer", "minimum": 1, "maximum": 26 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

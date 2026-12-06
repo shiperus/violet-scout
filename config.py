@@ -25,6 +25,9 @@ def env_path(name: str, default: str) -> Path:
 DB_PATH = env_path("TS_DB_PATH", str(REPO_ROOT / "data" / "trends.db"))
 SCHEMA_PATH = Path(os.environ.get("TS_SCHEMA_PATH", str(REPO_ROOT / "schema" / "db.sql"))).expanduser()
 
+# Public base URL used in the Telegram digest's report link (Phase 3 dashboard).
+TS_PUBLIC_URL = os.environ.get("TS_PUBLIC_URL", "http://127.0.0.1:8080")
+
 ###############################################################################
 # Per-source request budget (anti-hammer guard, per run)
 ###############################################################################

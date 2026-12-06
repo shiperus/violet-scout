@@ -1,0 +1,121 @@
+"""Offline tests for bin/ingest.py against a seeded DB."""
+import time
+
+import db
+from bin import ingest
+
+
+def _trends():
+    return {
+        "window": {"from": "2026-11-30", "to": "2026-12-07"},
+        "rising_items": [
+            {"ref": "steam:100", "name": "Cozy Survival", "domain": "game",
+             "category": "Cozy Survival", "metric": "review_count", "change_7d": 0.6}],
+        "rising_categories": [
+            {"ref": "steam-tag:Cozy Survival", "domain": "game", "change_7d": 0.4, "items": 8},
+            {"ref": "gplay-cat:PRODUCTIVITY", "domain": "app", "change_7d": 0.3, "items": 5}],
+        "new_entrants": [{"ref": "steam:900", "name": "New Rogue", "rank": 12}],
+        "complaint_clusters": [
+            {"ref": "gplay-cat:PRODUCTIVITY#offline", "terms": ["offline"], "count": 48,
+             "samples": ["a", "b"]}],
+        "memory": {"recent_idea_titles": [], "liked": [], "rejected": []},
+    }
+
+
+def _idea(domain, n, evidence):
+    return {
+        "title": f"{domain} idea {n}", "domain": domain, "pitch": "2-3 sentences pitch.",
+        "evidence": evidence,
+        "scores": {"demand": 4, "gap": 3, "feasibility": 5}, "mvp_weeks": 3,
+    }
+
+
+def _valid_report(evidence):
+    games = [_idea("game", i, evidence) for i in range(5)]
+    apps = [_idea("app", i, evidence) for i in range(5)]
+    return {
+        "report_date": "2026-12-07",
+        "summary_md": "A solid overview of the week's movements in games and apps.",
+        "trends": [
+            {"name": "Cozy survival", "domain": "game", "change_7d": 0.4,
+             "why": "A streamer push", "sources": ["https://example.com/news"]}],
+        "ideas": games + apps,
+    }
+
+
+def _db(tmp_path, monkeypatch):
+    monkeypatch.setattr(db.config, "DB_PATH", str(tmp_path / "ingest.db"))
+    conn = db.ensure_db()  # initializes schema
+    conn.close()
+    return
+
+
+def test_ingest_valid_report(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    ev = ["steam:100", "gplay-cat:PRODUCTIVITY"]
+    rc = ingest.ingest(_valid_report(ev), _trends())
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Trend Scout · week of 2026-12-07" in out  # digest printed
+    assert "Full report:" in out
+
+    conn = db.connect()
+    assert conn.execute("select count(*) from report").fetchone()[0] == 1
+    assert conn.execute("select count(*) from idea").fetchone()[0] == 10
+    assert conn.execute("select count(*) from trend").fetchone()[0] == 1
+    row = conn.execute("select job,status from run_log where job='scout:weekly'").fetchone()
+    assert (row["job"], row["status"]) == ("scout:weekly", "ok")
+    conn.close()
+
+
+def test_ingest_rejects_made_up_ref(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    ev = ["steam:100", "steam:999999"]  # second ref is made up, not in trends
+    rc = ingest.ingest(_valid_report(ev), _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "ref 'steam:999999' not in trends.json" in out
+    conn = db.connect()
+    assert conn.execute("select count(*) from report").fetchone()[0] == 0
+    assert conn.execute("select status from run_log where job='scout:weekly'"
+                        ).fetchone()["status"] == "failed"
+    conn.close()
+
+
+def test_ingest_rejects_near_duplicate_title(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    # Put an existing idea from last week in the DB.
+    conn = db.connect()
+    cur = conn.execute("insert into report (report_date,summary_md,raw_json,created_at) "
+                       "values ('2026-11-30','x','{}',?)", (int(time.time()),))
+    rid = cur.lastrowid
+    conn.execute("insert into idea (report_id,title,domain,pitch,evidence,status) "
+                 "values (?,'Cozy Surfing Slam','game','p','[]','new')", (rid,))
+    conn.commit()
+    conn.close()
+
+    report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    report["ideas"][0]["title"] = "Cozy Surfing Slam 2"  # near-dupe (ratio ~0.94 > 0.85)
+    rc = ingest.ingest(report, _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "near-duplicates" in out
+
+
+def test_ingest_schema_and_domain_rules(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    # 6 games 4 apps → fail domain balance even if schema passes.
+    report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    report["ideas"].append(_idea("game", "extra", ["steam:100", "gplay-cat:PRODUCTIVITY"]))
+    del report["ideas"][5]  # remove one app → 6 game, 4 app
+    rc = ingest.ingest(report, _trends())
+    assert rc == 1
+    assert "exactly 5 game + 5 app" in capsys.readouterr().out
+
+    # Schema violation: score > 5.
+    _db(tmp_path, monkeypatch)  # fresh DB to avoid dup report_date conflicts
+    bad = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    bad["ideas"][0]["scores"]["demand"] = 6
+    rc = ingest.ingest(bad, _trends())
+    assert rc == 1
+    assert "schema" in capsys.readouterr().out.lower()

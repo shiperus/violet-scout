@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Run health <span class="sub">(last 14 days)</span></h1>
+{% for job, runs in jobs.items() %}
+<section class="job">
+  <h2>{{ job }}</h2>
+  <table>
+    <thead><tr><th>started (UTC)</th><th>status</th><th>rows</th><th>error</th></tr></thead>
+    <tbody>
+      {% for r in runs %}
+      <tr>
+        <td>{{ r.started_at }}</td>
+        <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
+        <td>{{ r.rows_written }}</td>
+        <td class="err">{{ r.error or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<p class="empty">no run_log rows yet</p>
+{% endfor %}
+{% endblock %}

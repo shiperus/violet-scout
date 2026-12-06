@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Reports</h1>
+{% for r in reports %}
+<article class="report-card">
+  <h2><a href="/reports/{{ r.report_date }}">{{ r.report_date }}</a>
+      <span class="count">{{ r.n_ideas }} ideas</span>
+      {% if r.model %}<span class="badge">{{ r.model }}</span>{% endif %}</h2>
+  <p>{{ r.summary_md }}</p>
+</article>
+{% else %}
+<p class="empty">No reports yet — the weekly synthesis runs Mondays 09:00 WIB.</p>
+{% endfor %}
+{% endblock %}

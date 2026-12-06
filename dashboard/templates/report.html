@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/reports">← all reports</a></p>
+<h1>Report · {{ report.report_date }}</h1>
+{% if report.model %}<p class="badge">{{ report.model }}</p>{% endif %}
+<section class="summary">
+  <h2>Summary</h2>
+  <p>{{ report.summary_md }}</p>
+</section>
+
+<section>
+  <h2>Trends</h2>
+  {% for t in trends %}
+  <article class="trend-block">
+    <h3>{{ t.name }} <span class="badge {{ t.domain }}">{{ t.domain }}</span>
+        {% if t.change_7d is not none %}<span class="delta">{{ t.change_7d|pct }}</span>{% endif %}</h3>
+    {% if t.why %}<p>{{ t.why }}</p>{% endif %}
+    {% if t.sources %}
+    <ul class="sources">
+      {% for s in t.sources|fromjson %}
+      <li><a href="{{ s }}" target="_blank" rel="noopener">{{ s }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Ideas</h2>
+  {% for i in ideas %}
+  <article class="idea-card">
+    <div class="idea-head">
+      <strong>{{ i.title }}</strong>
+      <span class="badge {{ i.domain }}">{{ i.domain }}</span>
+      <span class="scores">
+        <span class="score">D{{ i.score_demand }}</span>
+        <span class="score">G{{ i.score_gap }}</span>
+        <span class="score">F{{ i.score_feasibility }}</span>
+        <span class="meta">~{{ i.mvp_weeks }} wk</span>
+      </span>
+    </div>
+    <p class="pitch">{{ i.pitch }}</p>
+    {% if i.evidence %}
+    <ul class="evidence">
+      {% for ref in i.evidence|fromjson %}
+      <li>{{ ref }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

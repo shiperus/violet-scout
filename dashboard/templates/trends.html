@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Trends <span class="sub">(last 30 days)</span></h1>
+<form class="filters" method="get" action="/trends">
+  <select name="domain">
+    <option value="">all domains</option>
+    <option value="game" {{ 'selected' if domain == 'game' }}>game</option>
+    <option value="app" {{ 'selected' if domain == 'app' }}>app</option>
+  </select>
+  <select name="source">
+    <option value="">all sources</option>
+    <option value="steam" {{ 'selected' if source == 'steam' }}>steam</option>
+    <option value="gplay" {{ 'selected' if source == 'gplay' }}>gplay</option>
+  </select>
+  <button>Filter</button>
+</form>
+<table class="trends">
+  <thead>
+    <tr><th>category</th><th>domain</th><th>items</th><th>rows</th><th>30-day sample</th></tr>
+  </thead>
+  <tbody>
+    {% for c in categories %}
+    <tr>
+      <td>{{ c.source }} · {{ c.category }}</td>
+      <td>{{ c.domain }}</td>
+      <td>{{ c.items }}</td>
+      <td>{{ c.rows }}</td>
+      <td>
+        {% if c.sample_ref %}
+        <canvas class="spark" data-ref="{{ c.sample_ref }}" width="220" height="50"></canvas>
+        {% else %}
+        <span class="empty">—</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="empty">no snapshot data yet</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<script>
+document.querySelectorAll('canvas.spark').forEach(function (canvas) {
+  fetch('/api/trends/series?ref=' + encodeURIComponent(canvas.dataset.ref) +
+        '&metric=review_count&days=30')
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data.points || !data.points.length) return;
+      new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels: data.points.map(function (p) { return new Date(p.t * 1000).toLocaleDateString(); }),
+          datasets: [{ data: data.points.map(function (p) { return p.v; }),
+                       borderColor: '#4f9cf9', borderWidth: 1.5, fill: false, pointRadius: 1 }]
+        },
+        options: { plugins: { legend: { display: false } },
+                   scales: { x: { display: false }, y: { display: false } } }
+      });
+    });
+});
+</script>
+{% endblock %}
