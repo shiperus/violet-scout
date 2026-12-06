@@ -69,8 +69,8 @@ def ideas_board(request: Request, conn=Depends(get_conn)):
 def trends_page(request: Request, conn=Depends(get_conn),
                 domain: str = "", source: str = ""):
     since = int(__import__("time").time()) - 30 * 86400
-    q = """SELECT source, category, domain, COUNT(DISTINCT item_id) AS items,
-                  COUNT(*) AS rows
+    q = """SELECT source, category, domain, COUNT(DISTINCT item_id) AS n_items,
+                  COUNT(*) AS n_rows
            FROM snapshot WHERE captured_at >= ?
            GROUP BY source, category, domain"""
     args = [since]

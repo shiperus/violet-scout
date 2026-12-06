@@ -100,3 +100,7 @@ def test_trends_page_shows_sample_ref(client):
     c, _, _ = client
     html = c.get("/trends").text
     assert "data-ref=" in html  # sparkline canvases are wired
+    # regression: dict keys named like builtins (c.items) must not render the
+    # bound method repr in place of the count
+    assert "items of dict" not in html
+    assert "<td>1</td>" in html  # n_items count cell is a number (one seeded item)
