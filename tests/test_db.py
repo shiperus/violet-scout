@@ -1,0 +1,68 @@
+"""Tests for DB helpers: insert idempotency, complaint dedupe, run_log."""
+import time
+
+from collectors.base import Complaint, Snapshot
+
+
+def _snap(source="steam", item="1"):
+    return Snapshot(source=source, item_id=item, name="Game", domain="game",
+                    category="Action", metric="rank", value=1.0,
+                    url=None, captured_at=int(time.time()))
+
+
+def test_snapshots_insert_once_and_dedupe(tmp_path):
+    import db
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+
+    s = _snap()
+    assert db.insert_snapshots(conn, [s]) == 1
+    # Same (source, item, metric, time) → ignored.
+    assert db.insert_snapshots(conn, [s]) == 0
+    n = conn.execute("select count(*) from snapshot").fetchone()[0]
+    assert n == 1
+
+
+def test_complaints_dedupe_by_hash(tmp_path):
+    import db
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+
+    ts = int(time.time())
+    c = Complaint("gplay", "com.x", "I hate the subscription", 1, ts)
+    assert db.insert_complaints(conn, [c]) == 1
+    assert db.insert_complaints(conn, [c]) == 0  # identical text hash
+    # Different text → new row.
+    c2 = Complaint("gplay", "com.x", "It crashes every launch", 2, ts)
+    assert db.insert_complaints(conn, [c2]) == 1
+    assert conn.execute("select count(*) from complaint").fetchone()[0] == 2
+
+
+def test_run_log_records_statuses(tmp_path):
+    import db
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    now = int(time.time())
+
+    db.log_run(conn, "collect:steam", now, now + 1, "ok", 12)
+    db.log_run(conn, "collect:gplay", now, now + 1, "partial", 8, "budget hit")
+    db.log_run(conn, "collect:steam", now, now + 1, "failed", 0, "boom")
+
+    rows = conn.execute("select job,status,rows_written,error from run_log "
+                        "order by job").fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("collect:gplay", "partial", 8, "budget hit"),
+        ("collect:steam", "ok", 12, None),
+        ("collect:steam", "failed", 0, "boom"),
+    ]
+
+
+def test_bad_status_rejected_by_check(tmp_path):
+    import pytest
+
+    import db
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    with pytest.raises(Exception):
+        db.log_run(conn, "collect:x", int(time.time()), int(time.time()),
+                   "bogus", 0)

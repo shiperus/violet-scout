@@ -1,0 +1,12 @@
+{
+  "appId": "com.example.productivity",
+  "title": "Example Productivity",
+  "installs": "1,000,000+",
+  "minInstalls": 1000000,
+  "score": 4.6,
+  "ratings": 4500,
+  "reviews": 890,
+  "genre": "Productivity",
+  "free": true,
+  "price": 0
+}

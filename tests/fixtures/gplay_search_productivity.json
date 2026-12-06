@@ -1,0 +1,24 @@
+[
+  {
+    "appId": "com.example.productivity",
+    "title": "Example Productivity",
+    "score": 4.6,
+    "genre": "Productivity",
+    "installCount": null,
+    "minInstalls": null
+  },
+  {
+    "appId": "com.example.notes",
+    "title": "Example Notes",
+    "score": 4.2,
+    "genre": "Productivity",
+    "minInstalls": null
+  },
+  {
+    "appId": "com.example.todo",
+    "title": "Example Todo",
+    "score": 3.9,
+    "genre": "Productivity",
+    "minInstalls": null
+  }
+]

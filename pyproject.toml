@@ -1,0 +1,26 @@
+[project]
+name = "trend-scout"
+version = "0.1.0"
+description = "Collect game and app market signals and turn them into weekly trend reports with evidence-backed ideas."
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+    "google-play-scraper>=1.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "responses>=0.25",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Tests are offline; the repo root must be importable so tests can `import collectors`.
+pythonpath = ["."]
+# A collector test that hits the network is a bug; real endpoints are marked `live`.
+addopts = "-m 'not live'"
+markers = [
+    "live: hits a real third-party endpoint (skipped by default, run with -m live)",
+]

@@ -1,0 +1,69 @@
+"""Configuration for Trend Scout collectors.
+
+All secrets and tunables come from the environment / a .env file at the repo
+root (never committed). Bare-metal defaults keep the collector runnable without
+a .env for development.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parent
+load_dotenv(REPO_ROOT / ".env")
+
+
+def env_path(name: str, default: str) -> Path:
+    return Path(os.environ.get(name, default)).expanduser()
+
+
+###############################################################################
+# Paths
+###############################################################################
+DB_PATH = env_path("TS_DB_PATH", str(REPO_ROOT / "data" / "trends.db"))
+SCHEMA_PATH = Path(os.environ.get("TS_SCHEMA_PATH", str(REPO_ROOT / "schema" / "db.sql"))).expanduser()
+
+###############################################################################
+# Per-source request budget (anti-hammer guard, per run)
+###############################################################################
+BUDGET_STEAM = int(os.environ.get("TS_BUDGET_STEAM", "60"))
+# Higher default because "all categories" ≈ 48 chart searches + per-category
+# app/review enrichment each redeem 1-2 requests. Lower it if Play throttles.
+BUDGET_GPLAY = int(os.environ.get("TS_BUDGET_GPLAY", "120"))
+
+# How many top sellers to call SteamSpy appdetails for, to discover their tags.
+STEAM_TAG_TOP = int(os.environ.get("TS_STEAM_TAG_TOP", "15"))
+
+# Comma-separated list of Google Play categories to chart-search. Empty means
+# "all" (the built-in taxonomy below).
+GPLAY_CATEGORIES = [c.strip() for c in os.environ.get("TS_GPLAY_CATEGORIES", "").split(",") if c.strip()]
+# How many results per category search → snapshot rows.
+GPLAY_TOP_N = int(os.environ.get("TS_GPLAY_TOP_N", "10"))
+# How many low-star reviews to capture for an enriched app (complaint rows).
+GPLAY_REVIEW_COUNT = int(os.environ.get("TS_GPLAY_REVIEW_COUNT", "20"))
+
+
+def gplay_category_list() -> list[str]:
+    """The category set to chart-search. Override via TS_GPLAY_CATEGORIES."""
+    if GPLAY_CATEGORIES:
+        return GPLAY_CATEGORIES
+    # The full Android channel / category taxonomy (apps + game genres).
+    return _ALL_GPLAY_CATEGORIES
+
+
+_ALL_GPLAY_CATEGORIES = [
+    # Apps
+    "Art & Design", "Auto & Vehicles", "Beauty", "Books & Reference",
+    "Business", "Comics", "Communication", "Dating", "Education",
+    "Entertainment", "Finance", "Food & Drink", "Health & Fitness",
+    "House & Home", "Libraries & Demo", "Lifestyle", "Maps & Navigation",
+    "Medical", "Music & Audio", "News & Magazines", "Parenting",
+    "Personalization", "Photography", "Productivity", "Shopping", "Social",
+    "Sports", "Tools", "Travel & Local", "Video Players & Editors", "Weather",
+    # Game genres
+    "Action", "Adventure", "Arcade", "Board", "Card", "Casino", "Casual",
+    "Educational", "Music", "Puzzle", "Racing", "Role Playing", "Simulation",
+    "Sports", "Strategy", "Trivia", "Word",
+]

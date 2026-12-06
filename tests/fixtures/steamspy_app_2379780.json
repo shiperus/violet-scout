@@ -1,0 +1,15 @@
+{
+  "appid": 2379780,
+  "name": "Baldur's Gate 3",
+  "genre": "RPG",
+  "ccu": 127342,
+  "positive": 489123,
+  "negative": 12345,
+  "owners": "10,000,000 .. 20,000,000",
+  "tags": {
+    "RPG": 1500,
+    "Story Rich": 1200,
+    "Turn-Based": 900,
+    "Fantasy": 800
+  }
+}

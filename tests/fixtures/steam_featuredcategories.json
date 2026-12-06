@@ -1,0 +1,18 @@
+{
+  "top_sellers": {
+    "id": 0,
+    "name": "Top Sellers",
+    "items": [
+      {"id": "2379780", "name": "Baldur's Gate 3"},
+      {"id": "1085660", "name": "Destiny 2"}
+    ]
+  },
+  "new_releases": {
+    "id": 1,
+    "name": "New & Trending",
+    "items": [
+      {"id": "2722710", "name": "Indiana Jones and the Great Circle"}
+    ]
+  },
+  "status": 1
+}

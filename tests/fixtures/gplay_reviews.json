@@ -1,0 +1,5 @@
+[
+  {"reviewId": "r1", "score": 1, "content": "Sync keeps failing on my phone, useless offline support."},
+  {"reviewId": "r2", "score": 2, "content": "Subscription is way too expensive for what it does."},
+  {"reviewId": "r3", "score": 3, "content": "Decent but crashes when I open the editor."}
+]
