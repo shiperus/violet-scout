@@ -30,8 +30,9 @@ SCHEMA_PATH = Path(os.environ.get("TS_SCHEMA_PATH", str(REPO_ROOT / "schema" / "
 ###############################################################################
 BUDGET_STEAM = int(os.environ.get("TS_BUDGET_STEAM", "60"))
 # Higher default because "all categories" ≈ 48 chart searches + per-category
-# app/review enrichment each redeem 1-2 requests. Lower it if Play throttles.
-BUDGET_GPLAY = int(os.environ.get("TS_BUDGET_GPLAY", "120"))
+# app/review enrichment (≈3 requests/category ≈ 144 total, so 160 gives the
+# run headroom to finish 'ok' instead of 'partial'). ~27 req/hour cumulative.
+BUDGET_GPLAY = int(os.environ.get("TS_BUDGET_GPLAY", "160"))
 
 # How many top sellers to call SteamSpy appdetails for, to discover their tags.
 STEAM_TAG_TOP = int(os.environ.get("TS_STEAM_TAG_TOP", "15"))
