@@ -61,7 +61,7 @@ canvas.spark { display: block; }
 .status.ok { background: #16301f; color: var(--green); }
 .status.partial { background: #33280f; color: var(--amber); }
 .status.failed { background: #3a1416; color: var(--red); }
-.err { color: var(--red); font-size: 12px; }
+.err { color: var(--red); font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-card, .trend-block { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
 .report-card h2 { margin: 0 0 6px; font-size: 17px; }
 .trend-block h3 { margin: 0 0 6px; }

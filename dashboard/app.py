@@ -135,6 +135,9 @@ def health_page(request: Request, conn=Depends(get_conn)):
             d["duration_s"] = max(0, r["finished_at"] - r["started_at"])
         else:
             d["duration_s"] = None
+        err = r["error"] or ""
+        d["error_full"] = err
+        d["error"] = err if len(err) <= 90 else err[:90] + "…"
         jobs.setdefault(r["job"], []).append(d)
     # Keep the page scannable: newest 5 runs per job.
     jobs = {job: runs[:5] for job, runs in jobs.items()}

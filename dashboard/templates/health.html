@@ -13,7 +13,7 @@
         <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
         <td>{{ r.rows_written }}</td>
         <td>{% if r.duration_s is not none %}{{ r.duration_s }}s{% else %}—{% endif %}</td>
-        <td class="err">{{ r.error or '' }}</td>
+        <td class="err" title="{{ r.error_full }}">{{ r.error }}</td>
       </tr>
       {% endfor %}
     </tbody>
