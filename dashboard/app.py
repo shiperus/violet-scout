@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -125,10 +126,18 @@ def health_page(request: Request, conn=Depends(get_conn)):
         """SELECT job, started_at, status, rows_written, error, finished_at
            FROM run_log WHERE started_at >= ?
            ORDER BY started_at DESC""",
-        (int(__import__("time").time()) - 14 * 86400,)).fetchall()
+        (int(time.time()) - 14 * 86400,)).fetchall()
     jobs = {}
     for r in rows:
-        jobs.setdefault(r["job"], []).append(dict(r))
+        d = dict(r)
+        d["started_at"] = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["started_at"]))
+        if r["finished_at"]:
+            d["duration_s"] = max(0, r["finished_at"] - r["started_at"])
+        else:
+            d["duration_s"] = None
+        jobs.setdefault(r["job"], []).append(d)
+    # Keep the page scannable: newest 5 runs per job.
+    jobs = {job: runs[:5] for job, runs in jobs.items()}
     return templates.TemplateResponse(request, "health.html", {
         "jobs": jobs, "page": "health"})
 

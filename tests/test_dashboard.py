@@ -96,6 +96,15 @@ def test_trends_series(client):
     assert j["points"][-1]["v"] == 150.0
 
 
+def test_health_page_readable_dates(client):
+    c, _, _ = client
+    html = c.get("/health").text
+    assert "started (WIB)" in html
+    # raw unix epoch must not appear in the started column (regression)
+    assert "started_at" not in html
+    assert "2026-12-07" in html  # formatted local date from the seeded run_log
+
+
 def test_trends_page_shows_sample_ref(client):
     c, _, _ = client
     html = c.get("/trends").text
