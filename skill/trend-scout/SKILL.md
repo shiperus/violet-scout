@@ -28,4 +28,6 @@ ideas, and validate/insert them.
 7. Run: `python3 /home/shiperus/trend-scout/bin/ingest.py /tmp/report.json`.
    If it fails, read the error, fix report.json once, and run it again.
    If it fails twice, send "Trend Scout: ingest failed" with the error and stop.
-8. Reply with the Telegram digest printed by ingest.py, unchanged.
+8. Reply with the digest text printed by ingest.py, unchanged. (The cron's
+   delivery setting decides where it goes — currently saved locally; the full
+   report is always on the dashboard at /reports.)

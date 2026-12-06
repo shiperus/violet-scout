@@ -71,7 +71,7 @@ def trends_page(request: Request, conn=Depends(get_conn),
     since = int(__import__("time").time()) - 30 * 86400
     q = """SELECT source, category, domain, COUNT(DISTINCT item_id) AS n_items,
                   COUNT(*) AS n_rows
-           FROM snapshot WHERE captured_at >= ?
+           FROM snapshot WHERE captured_at >= ? AND category IS NOT NULL AND category != ''
            GROUP BY source, category, domain"""
     args = [since]
     if domain:

@@ -40,7 +40,7 @@ tests/              offline fixture-based tests (28)
 | Job | Schedule | Kind |
 | --- | --- | --- |
 | `trend-scout collect` | every 6 h | no-agent script (silent on success) |
-| `trend-scout weekly report` | Mon 09:00 WIB | agent + `trend-scout` skill |
+| `trend-scout weekly report` | Mon 09:00 WIB | agent + `trend-scout` skill (delivery: local — read on the dashboard) |
 | `trend-scout stale check` | daily 08:00 | no-agent watchdog |
 
 ## Setup / upgrade
