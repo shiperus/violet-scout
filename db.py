@@ -130,6 +130,19 @@ def sync_steam_watchlist(conn: sqlite3.Connection, pinned_tags: list[str],
             conn.execute("SELECT tag FROM steam_watchlist WHERE active=1").fetchall()]
 
 
+def enqueue_doc_job(conn, idea_id: int, kind: str = "generate") -> bool:
+    """Insert a queued spec-generation job for idea_id unless one is already
+    queued or running (atomic). Returns True if a row was inserted."""
+    cur = conn.execute(
+        """INSERT INTO doc_job (idea_id, kind, status, requested_at)
+           SELECT ?, ?, 'queued', ?
+           WHERE NOT EXISTS (
+             SELECT 1 FROM doc_job
+             WHERE idea_id = ? AND status IN ('queued','running'))""",
+        (idea_id, kind, int(time.time()), idea_id))
+    return cur.rowcount > 0
+
+
 def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: int,
             status: str, rows_written: int = 0, error: str | None = None) -> None:
     """Append a run_log row. Job is e.g. 'collect:steam' or 'scout:weekly'.

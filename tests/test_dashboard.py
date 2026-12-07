@@ -93,6 +93,26 @@ def test_feedback_htmx_form(client):
     conn.close()
 
 
+def test_building_enqueues_single_doc_job(client):
+    c, iid, _ = client
+    # v3: moving to Building enqueues a spec job, deduped (click twice -> one queued)
+    for _ in range(2):
+        assert c.post(f"/api/ideas/{iid}/feedback",
+                      json={"status": "building"}).status_code == 200
+    conn = db.connect()
+    n = conn.execute(
+        "select count(*) from doc_job where idea_id=? and status='queued'", (iid,)).fetchone()[0]
+    conn.close()
+    assert n == 1
+    # dedupe persists: moving away and back to Building still yields one queued job
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "liked"}).status_code == 200
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "building"}).status_code == 200
+    conn = db.connect()
+    n = conn.execute("select count(*) from doc_job where idea_id=? and status='queued'", (iid,)).fetchone()[0]
+    conn.close()
+    assert n == 1
+
+
 def test_ideas_direct_status_url(client):
     c, iid, _ = client
     # no idea is liked yet → ?status=liked shows an empty list

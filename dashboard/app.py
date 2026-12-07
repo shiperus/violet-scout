@@ -316,6 +316,8 @@ def post_feedback(idea_id: int, body: FeedbackBody, conn=Depends(get_conn)):
         "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,?,?,?)",
         (idea_id, body.status, body.note, int(__import__("time").time())))
     conn.execute("UPDATE idea SET status = ? WHERE id = ?", (body.status, idea_id))
+    if body.status == "building":
+        db.enqueue_doc_job(conn, idea_id)  # dedupes queued/running; no-op if one exists
     conn.commit()
     return {"ok": True, "idea_id": idea_id, "status": body.status}
 
@@ -343,6 +345,8 @@ async def html_feedback(idea_id: int, request: Request):
             "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,?,?,?)",
             (idea_id, status, note, int(time.time())))
         conn.execute("UPDATE idea SET status = ? WHERE id = ?", (status, idea_id))
+        if status == "building":
+            db.enqueue_doc_job(conn, idea_id)
         conn.commit()
 
         env = templates.env
