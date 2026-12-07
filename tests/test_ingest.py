@@ -153,6 +153,24 @@ def test_ingest_rejects_duplicate_ranks(tmp_path, monkeypatch, capsys):
     assert "ranks must be exactly [1,2,3,4,5]" in out
 
 
+def test_ingest_rejects_unbalanced_domains(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    # 10 game, 0 app → pass schema (10 ideas) but fail domain balance.
+    # (duplicate the 5 game ideas; the balance check runs before the ranking
+    #  check, so the duplicated ranks never get reached.)
+    report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    games = [i for i in report["ideas"] if i["domain"] == "game"]
+    report["ideas"] = games + games
+    assert len(report["ideas"]) == 10 and all(i["domain"] == "game" for i in report["ideas"])
+    rc = ingest.ingest(report, _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "exactly 5 game + 5 app" in out
+    conn = db.connect()
+    assert conn.execute("select count(*) from report").fetchone()[0] == 0
+    conn.close()
+
+
 def test_ingest_schema_and_domain_rules(tmp_path, monkeypatch, capsys):
     _db(tmp_path, monkeypatch)
     # 6 games 4 apps → fail domain balance even if schema passes.
