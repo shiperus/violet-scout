@@ -155,10 +155,10 @@ def ingest(report: dict, trends: dict, digest_out=None) -> int:
         conn.execute("BEGIN")
         begun = True
         cur = conn.execute(
-            """INSERT INTO report (report_date, summary_md, raw_json, model, created_at)
-               VALUES (?,?,?,?,?)""",
+            """INSERT INTO report (report_date, summary_md, raw_json, model, trends_json, created_at)
+               VALUES (?,?,?,?,?,?)""",
             (report["report_date"], report["summary_md"], json.dumps(report),
-             report.get("model"), int(time.time())))
+             report.get("model"), json.dumps(trends), int(time.time())))
         report_id = cur.lastrowid
 
         for t in report["trends"]:

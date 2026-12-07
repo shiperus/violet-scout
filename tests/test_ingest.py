@@ -1,4 +1,5 @@
 """Offline tests for bin/ingest.py against a seeded DB."""
+import json
 import time
 
 import db
@@ -94,6 +95,18 @@ def test_ingest_rejects_made_up_ref(tmp_path, monkeypatch, capsys):
     assert conn.execute("select status from run_log where job='scout:weekly'"
                         ).fetchone()["status"] == "failed"
     conn.close()
+
+
+def test_ingest_persists_trends_json(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    conn = db.connect()
+    try:
+        rc = ingest.ingest(_valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"]), _trends())
+        assert rc == 0
+        tj = conn.execute("select trends_json from report order by id desc limit 1").fetchone()["trends_json"]
+        assert tj and json.loads(tj)["window"]["from"] == "2026-11-30"  # v3: trends persisted
+    finally:
+        conn.close()
 
 
 def test_ingest_rejects_weak_evidence(tmp_path, monkeypatch, capsys):
