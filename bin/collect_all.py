@@ -35,7 +35,7 @@ COLLECTORS = {
 
 def run_one(conn, name: str, collector, budget: int) -> CollectResult:
     started = int(time.time())
-    result = collector.collect(budget=budget)
+    result = collector.collect(budget=budget, conn=conn)
     rows_written = 0
     try:
         rows_written += db.insert_snapshots(conn, result.snapshots)

@@ -15,7 +15,7 @@ if [[ ! -x "$PY" ]]; then
 fi
 "$PY" -m pip install --quiet --upgrade pip
 "$PY" -m pip install --quiet requests python-dotenv google-play-scraper \
-    jsonschema fastapi uvicorn jinja2 python-multipart
+    jsonschema fastapi uvicorn jinja2 python-multipart pyyaml
 
 echo "==> .env"
 if [[ ! -f .env ]]; then

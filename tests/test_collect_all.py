@@ -20,7 +20,7 @@ def _result(source):
 
 def _collector(source):
     class C:
-        def collect(self, budget=None):
+        def collect(self, budget=None, conn=None):
             return _result(source)
     return C
 
@@ -45,11 +45,11 @@ def test_collect_all_isolates_failure_and_alerts(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ca.config, "DB_PATH", str(tmp_path / "trends.db"))
 
     class Boom:
-        def collect(self, budget=None):
+        def collect(self, budget=None, conn=None):
             raise RuntimeError("connection reset")
 
     class Good:
-        def collect(self, budget=None):
+        def collect(self, budget=None, conn=None):
             return _result("good")
 
     monkeypatch.setattr(ca, "COLLECTORS",
@@ -69,11 +69,11 @@ def test_collect_all_skips_disabled_source_without_alert(tmp_path, monkeypatch, 
     monkeypatch.setattr(ca.config, "DB_PATH", str(tmp_path / "trends.db"))
 
     class Skipped:
-        def collect(self, budget=None):
+        def collect(self, budget=None, conn=None):
             raise ca.SkipCollector("REDDIT_CLIENT_ID not set; skipped")
 
     class Good:
-        def collect(self, budget=None):
+        def collect(self, budget=None, conn=None):
             return _result("good")
 
     monkeypatch.setattr(ca, "COLLECTORS",

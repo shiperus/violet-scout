@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import yaml
 from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -17,6 +18,21 @@ load_dotenv(REPO_ROOT / ".env")
 
 def env_path(name: str, default: str) -> Path:
     return Path(os.environ.get(name, default)).expanduser()
+
+
+def _load_yaml() -> dict:
+    p = REPO_ROOT / "config.yaml"
+    if not p.exists():
+        return {}
+    try:
+        return yaml.safe_load(p.read_text()) or {}
+    except Exception:
+        return {}
+
+
+YAML_CONFIG = _load_yaml()
+STEAM_PINNED_TAGS = sorted({t.lower() for t in (YAML_CONFIG.get("steam", {}).get("pinned_tags") or [])})
+STEAM_TTL_DAYS = int(YAML_CONFIG.get("steam", {}).get("discovered_ttl_days", 28))
 
 
 ###############################################################################

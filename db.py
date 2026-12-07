@@ -95,6 +95,41 @@ def insert_complaints(conn: sqlite3.Connection, complaints: list[Complaint]) -> 
     return cur.rowcount
 
 
+def sync_steam_watchlist(conn: sqlite3.Connection, pinned_tags: list[str],
+                         seen_tags: list[str], ttl_days: int, now: int) -> list[str]:
+    """Maintain the steam_watchlist and return the tags to track (active).
+
+    * Pinned tags always exist & stay active (source='pinned').
+    * Tags newly seen this run (e.g. from top sellers' appdetails) are inserted
+      with source='discovered'.
+    * last_seen is bumped to now for pinned + seen tags.
+    * A discovered tag is deactivated (active=0, kept for history) once its
+      last_seen is older than ttl_days.
+    Returns the currently-active tag names (lowercased).
+    """
+    pinned = {t.lower() for t in pinned_tags}
+    seen = {t.lower() for t in seen_tags}
+    for t in pinned:
+        conn.execute(
+            "INSERT OR IGNORE INTO steam_watchlist "
+            "(tag, source, first_seen, last_seen, active) VALUES (?, 'pinned', ?, ?, 1)",
+            (t, now, now))
+        conn.execute("UPDATE steam_watchlist SET last_seen=? WHERE tag=?", (now, t))
+    for t in seen - pinned:
+        conn.execute(
+            "INSERT OR IGNORE INTO steam_watchlist "
+            "(tag, source, first_seen, last_seen, active) VALUES (?, 'discovered', ?, ?, 1)",
+            (t, now, now))
+        conn.execute("UPDATE steam_watchlist SET last_seen=? WHERE tag=?", (now, t))
+    conn.execute(
+        "UPDATE steam_watchlist SET active=0 "
+        "WHERE source='discovered' AND active=1 AND last_seen < ?",
+        (now - ttl_days * 86400,))
+    conn.commit()
+    return [r["tag"] for r in
+            conn.execute("SELECT tag FROM steam_watchlist WHERE active=1").fetchall()]
+
+
 def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: int,
             status: str, rows_written: int = 0, error: str | None = None) -> None:
     """Append a run_log row. Job is e.g. 'collect:steam' or 'scout:weekly'.

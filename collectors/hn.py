@@ -41,7 +41,7 @@ def _fetch(session, tag: str, since: int, hits: int) -> list[dict]:
 class HNCollector(Collector):
     name = "hn"
 
-    def collect(self, budget: int | None = None) -> CollectResult:
+    def collect(self, budget: int | None = None, conn=None) -> CollectResult:
         captured = int(time.time())
         since = captured - 7 * 86400
         snapshots: list[Snapshot] = []

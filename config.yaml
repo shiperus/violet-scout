@@ -1,0 +1,7 @@
+# Trend Scout configuration (non-secret tunables).
+# Secrets live in .env; this file holds thing like the Steam tag watchlist.
+# NOTE: pinned_tags are Steam tag *names* (lowercased at load) — e.g. "roguelike",
+# "cozy", "survival", "horror", "automation", "city builder".
+steam:
+  pinned_tags: [roguelike, cozy, survival, automation, horror, deckbuilder]
+  discovered_ttl_days: 28

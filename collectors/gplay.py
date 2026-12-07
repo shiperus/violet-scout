@@ -57,7 +57,7 @@ def _installs_from_detail(detail: dict) -> int | None:
 class GPlayCollector(Collector):
     name = "gplay"
 
-    def collect(self, budget: int | None = None) -> CollectResult:
+    def collect(self, budget: int | None = None, conn=None) -> CollectResult:
         captured = int(time.time())
         categories = config.gplay_category_list()
         snapshots: list[Snapshot] = []

@@ -19,7 +19,7 @@ SUBREDDITS = ("r/gamedev", "r/IndieGaming", "r/SomebodyMakeThis", "r/AppIdeas")
 class RedditCollector(Collector):
     name = "reddit"
 
-    def collect(self, budget: int | None = None) -> CollectResult:
+    def collect(self, budget: int | None = None, conn=None) -> CollectResult:
         cid = os.environ.get("REDDIT_CLIENT_ID", "").strip()
         secret = os.environ.get("REDDIT_CLIENT_SECRET", "").strip()
         if not cid or not secret:

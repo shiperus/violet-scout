@@ -174,7 +174,9 @@ class Collector:
 
     name: str = ""
 
-    def collect(self, budget: int | None = None) -> CollectResult:
+    def collect(self, budget: int | None = None, conn=None) -> CollectResult:
+        # `conn` is an optional sqlite connection for collectors that maintain
+        # persistent state (e.g. the Steam tag watchlist). Most ignore it.
         raise NotImplementedError
 
 
