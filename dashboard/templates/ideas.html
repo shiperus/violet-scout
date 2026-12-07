@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<div id="keys-legend" class="top-legend">
+  <span class="lg-scores"><b>D</b> demand — how wanted (Weak · Moderate · Strong) ·
+    <b>G</b> gap — how open the space is (Crowded · Some room · Wide open) ·
+    <b>F</b> feasibility — how buildable by you (Hard · Moderate · Easy)</span>
+</div>
+
 <div class="ideas-app">
   <aside id="idea-sidebar">
     {% include "_idea_sidebar.html" %}
@@ -22,12 +28,6 @@
           <option value="newest" {{ 'selected' if sort == 'newest' }}>newest</option>
         </select>
       </span>
-      <span class="keys">keys: <a id="keys-help" href="#" onclick="return false">?</a></span>
-    </div>
-    <div id="keys-legend" class="keys-legend" hidden>
-      <code>j/k</code> next/prev · <code>Shift+l</code> like · <code>Shift+r</code> reject ·
-      <code>Shift+b</code> build · <code>Shift+a</code> archive · <code>n</code> note ·
-      <code>Esc</code> leave note
     </div>
     <div id="idea-list" data-status="{{ status }}" data-domain="{{ domain }}"
          data-sort="{{ sort }}" data-week="{{ week }}">
@@ -49,12 +49,13 @@
   // row order from the rendered list
   var rows = Array.prototype.slice.call(
     document.querySelectorAll('#idea-list .row'));
+  // keep rows fresh after a list re-render (e.g. after an action)
+  var currentRows = function () {
+    return Array.prototype.slice.call(document.querySelectorAll('#idea-list .row'));
+  };
   var current = parseInt(
     (new URLSearchParams(location.search)).get('id') || '0', 10);
 
-  function byId(id) {
-    return rows.find(function (r) { return parseInt(r.dataset.id, 10) === id; });
-  }
   function loadDetail(id) {
     if (!id) return;
     var list = document.getElementById('idea-list');
@@ -65,20 +66,19 @@
     var url = '/ideas/' + id + '/detail' + ctx;
     htmx.ajax('GET', url, { target: '#idea-detail', swap: 'innerHTML' })
       .then(function () { history.pushState({}, '', '/?id=' + id); });
-    rows.forEach(function (r) { r.classList.toggle('selected', parseInt(r.dataset.id, 10) === id); });
+    document.querySelectorAll('#idea-list .row').forEach(function (r) {
+      r.classList.toggle('selected', parseInt(r.dataset.id, 10) === id);
+    });
   }
   function move(delta) {
-    var idx = rows.findIndex(function (r) { return parseInt(r.dataset.id, 10) === current; });
+    var rs = currentRows();
+    var idx = rs.findIndex(function (r) { return parseInt(r.dataset.id, 10) === current; });
     if (idx === -1) idx = 0;
-    var next = Math.min(Math.max(idx + delta, 0), rows.length - 1);
-    if (rows[next]) { current = parseInt(rows[next].dataset.id, 10); loadDetail(current); }
+    var next = Math.min(Math.max(idx + delta, 0), rs.length - 1);
+    if (rs[next]) { current = parseInt(rs[next].dataset.id, 10); loadDetail(current); }
   }
-  var legend = document.getElementById('keys-legend');
-  function toggleLegend() { if (legend) legend.hidden = !legend.hidden; }
-  document.getElementById('keys-help').addEventListener('click', toggleLegend);
   // Keep the JS selection in sync when a row is clicked (row clicks only ever
-  // load the detail — they never mutate status). Re-query rows so the highlight
-  // still works after a list re-render.
+  // load the detail — they never mutate status).
   document.getElementById('idea-list').addEventListener('click', function (e) {
     var row = e.target.closest('.row');
     if (!row) return;
@@ -110,7 +110,6 @@
       case 'n': e.preventDefault();
         var n = document.querySelector('#idea-detail input[name=note]');
         if (n) n.focus(); break;
-      case '?': toggleLegend(); break;
     }
   });
 })();

@@ -8,11 +8,11 @@
   <p class="pitch">{{ idea.pitch }}</p>
 
   <div class="scores-detail">
-    <div class="score-box"><span class="num">D{{ idea.score_demand }}</span>
+    <div class="score-box"><span class="num">D&nbsp;{{ idea.score_demand|score_word('demand') }}</span>
       <span class="why">{{ reasons['demand'] }}</span></div>
-    <div class="score-box"><span class="num">G{{ idea.score_gap }}</span>
+    <div class="score-box"><span class="num">G&nbsp;{{ idea.score_gap|score_word('gap') }}</span>
       <span class="why">{{ reasons['gap'] }}</span></div>
-    <div class="score-box"><span class="num">F{{ idea.score_feasibility }}</span>
+    <div class="score-box"><span class="num">F&nbsp;{{ idea.score_feasibility|score_word('feasibility') }}</span>
       <span class="why">{{ reasons['feasibility'] }}</span></div>
   </div>
 

@@ -34,9 +34,9 @@
       <strong>{{ i.title }}</strong>
       <span class="badge {{ i.domain }}">{{ i.domain }}</span>
       <span class="scores">
-        <span class="score">D{{ i.score_demand }}</span>
-        <span class="score">G{{ i.score_gap }}</span>
-        <span class="score">F{{ i.score_feasibility }}</span>
+        <span class="score">D {{ i.score_demand|score_word('demand') }}</span>
+        <span class="score">G {{ i.score_gap|score_word('gap') }}</span>
+        <span class="score">F {{ i.score_feasibility|score_word('feasibility') }}</span>
         <span class="meta">~{{ i.mvp_weeks }} wk</span>
       </span>
     </div>

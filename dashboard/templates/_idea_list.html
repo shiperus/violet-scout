@@ -8,9 +8,9 @@
   <span class="title">{{ idea.title }}</span>
   <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
   <span class="scores">
-    <span class="score">D{{ idea.score_demand }}</span>
-    <span class="score">G{{ idea.score_gap }}</span>
-    <span class="score">F{{ idea.score_feasibility }}</span>
+    <span class="score">D {{ idea.score_demand|score_word('demand') }}</span>
+    <span class="score">G {{ idea.score_gap|score_word('gap') }}</span>
+    <span class="score">F {{ idea.score_feasibility|score_word('feasibility') }}</span>
   </span>
   <span class="meta">{{ idea.report_date }} · ~{{ idea.mvp_weeks }} wk</span>
 </div>

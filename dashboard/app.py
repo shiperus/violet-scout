@@ -56,7 +56,26 @@ def is_category_ref(ref: str) -> bool:
     return "-cat:" in ref or "-tag:" in ref or "#" in ref
 
 
+# Map the internal 1-5 scores to readable qualitative words per dimension.
+# (The 1-5 integer stays in the DB so ingest.py can enforce the score-spread
+# rule — only the display is qualitative.)
+SCORE_WORDS = {
+    "demand": {1: "Weak", 2: "Weak", 3: "Moderate", 4: "Strong", 5: "Strong"},
+    "gap": {1: "Crowded", 2: "Crowded", 3: "Some room", 4: "Wide open", 5: "Wide open"},
+    "feasibility": {1: "Hard", 2: "Hard", 3: "Moderate", 4: "Easy", 5: "Easy"},
+}
+
+
+def score_word(val, dim: str) -> str:
+    """Jinja filter: {{ score|score_word('demand') }} — value comes first."""
+    try:
+        return SCORE_WORDS.get(dim, {}).get(int(val), "")
+    except (TypeError, ValueError):
+        return ""
+
+
 templates.env.tests["category_ref"] = is_category_ref
+templates.env.filters["score_word"] = score_word
 
 _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
