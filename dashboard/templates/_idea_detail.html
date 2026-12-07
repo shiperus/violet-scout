@@ -8,12 +8,21 @@
   <p class="pitch">{{ idea.pitch }}</p>
 
   <div class="scores-detail">
-    <div class="score-box"><span class="num">D&nbsp;{{ idea.score_demand|score_word('demand') }}</span>
-      <span class="why">{{ reasons['demand'] }}</span></div>
-    <div class="score-box"><span class="num">G&nbsp;{{ idea.score_gap|score_word('gap') }}</span>
-      <span class="why">{{ reasons['gap'] }}</span></div>
-    <div class="score-box"><span class="num">F&nbsp;{{ idea.score_feasibility|score_word('feasibility') }}</span>
-      <span class="why">{{ reasons['feasibility'] }}</span></div>
+    <div class="score-box">
+      <span class="s-label">D · Demand</span>
+      <span class="num">{{ idea.score_demand|score_word('demand') }}</span>
+      {% if reasons['demand'] %}<span class="why">{{ reasons['demand'] }}</span>{% endif %}
+    </div>
+    <div class="score-box">
+      <span class="s-label">G · Gap</span>
+      <span class="num">{{ idea.score_gap|score_word('gap') }}</span>
+      {% if reasons['gap'] %}<span class="why">{{ reasons['gap'] }}</span>{% endif %}
+    </div>
+    <div class="score-box">
+      <span class="s-label">F · Feasibility</span>
+      <span class="num">{{ idea.score_feasibility|score_word('feasibility') }}</span>
+      {% if reasons['feasibility'] %}<span class="why">{{ reasons['feasibility'] }}</span>{% endif %}
+    </div>
   </div>
 
   <h3>Reference</h3>
