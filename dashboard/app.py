@@ -63,9 +63,83 @@ def _spec_versions(conn, idea_id: int):
 
 def _spec_version(conn, idea_id: int, version: int = 0):
     row = conn.execute(
-        "SELECT version, markdown FROM idea_doc WHERE idea_id=? "
+        "SELECT version, markdown, html, decisions FROM idea_doc WHERE idea_id=? "
         "ORDER BY (version = ?) DESC, version DESC LIMIT 1", (idea_id, version)).fetchone()
     return dict(row) if row else None
+
+
+# ---- Standalone spec page (fallback when a stored version has no LLM HTML) ----
+def _slug_anchor(title: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9 _-]", "", title).strip().lower().replace(" ", "-")
+    return s or "section"
+
+
+_DOC_MD = MarkdownIt("commonmark", {"html": True})
+_ORIG_DOC_FENCE = _DOC_MD.renderer.rules["fence"]
+
+
+def _doc_fence(tokens, idx, options, env):
+    t = tokens[idx]
+    if t.info.strip() == "mermaid":
+        n = env.setdefault("next_diagram", 1)
+        env["next_diagram"] = n + 1
+        return (
+            f'<figure class="dia"><div class="bar"><span><b>Figure {n}.</b> Diagram</span>'
+            f'<button data-zoom="d{n}">Enlarge</button></div>'
+            f'<div class="mm wait" id="d{n}"></div></figure>\n'
+            f'<script type="text/plain" id="src-d{n}">\n{t.content.strip()}\n</script>\n')
+    return _ORIG_DOC_FENCE(tokens, idx, options, env)
+
+
+_DOC_MD.renderer.rules["fence"] = _doc_fence
+
+
+def _doc_sections(markdown: str) -> tuple[list[dict], list[str]]:
+    """Split on '## ' headings; render each body with the diagram fence, sharing
+    one env so diagram ids (d1, d2, …) stay unique across sections."""
+    parts: list[tuple[str, list[str]]] = []
+    cur = None
+    buf: list[str] = []
+    for ln in markdown.splitlines():
+        if ln.startswith("## "):
+            if cur:
+                parts.append((cur, buf))
+            cur = ln[3:].strip()
+            buf = []
+        elif cur is not None:
+            buf.append(ln)
+    if cur:
+        parts.append((cur, buf))
+
+    shared: dict = {}
+    sections = []
+    for title, body in parts:
+        sections.append({
+            "slug": _slug_anchor(title), "title": title,
+            "html": _DOC_MD.render("\n".join(body), shared),
+        })
+    ids = [f"d{n}" for n in range(1, shared.get("next_diagram", 1))]
+    return sections, ids
+
+
+def render_spec_doc(markdown: str, idea: dict, version: int,
+                    decisions: dict | None = None) -> str:
+    sections, ids = _doc_sections(markdown)
+    facts = [f"<span><b>Domain</b> {idea['domain']}</span>",
+             f"<span><b>Version</b> v{version}</span>"]
+    if idea.get("mvp_weeks"):
+        facts.append(f"<span><b>MVP</b> ~{idea['mvp_weeks']} wk</span>")
+    if decisions:
+        stack = decisions.get("stack", {})
+        if stack.get("engine_or_platform"):
+            facts.append(f"<span><b>Engine</b> {stack['engine_or_platform']}</span>")
+        if stack.get("min_target"):
+            facts.append(f"<span><b>Targets</b> {stack['min_target']}</span>")
+    tpl = templates.env.get_template("spec_document.html")
+    return tpl.render(
+        title=idea["title"], pitch=idea.get("pitch") or "", domain=idea["domain"],
+        facts=facts, toc=[{"slug": s["slug"], "title": s["title"]} for s in sections],
+        sections=sections, diagram_ids=json.dumps(ids))
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["fromjson"] = json.loads
 templates.env.filters["pct"] = pct
@@ -229,6 +303,23 @@ def idea_spec(idea_id: int, request: Request, conn=Depends(get_conn), version: i
         "versions": [v["version"] for v in versions],
         "version": ver, "rendered": render_md(ver["markdown"]) if ver else "",
         "page": "ideas"})
+
+
+@app.get("/ideas/{idea_id}/spec/doc", response_class=HTMLResponse)
+def spec_doc(idea_id: int, conn=Depends(get_conn), version: int = 0):
+    """Standalone pretty page for a spec version: the LLM-written DESIGN.html
+    if stored, otherwise a server render of the markdown."""
+    if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
+        raise HTTPException(404, "idea not found")
+    ver = _spec_version(conn, idea_id, version)
+    if not ver:
+        raise HTTPException(404, "no spec yet")
+    if ver.get("html"):
+        return HTMLResponse(ver["html"])
+    idea = dict(conn.execute(
+        "SELECT title, domain, pitch, mvp_weeks FROM idea WHERE id=?", (idea_id,)).fetchone())
+    decisions = json.loads(ver.get("decisions") or "{}")
+    return HTMLResponse(render_spec_doc(ver["markdown"], idea, ver["version"], decisions))
 
 
 @app.get("/ideas/{idea_id}/spec/download", response_class=PlainTextResponse)

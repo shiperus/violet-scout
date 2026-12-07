@@ -150,6 +150,10 @@ canvas.spark { display: block; }
 .spec-toolbar select { padding: 5px 8px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
 .spec-toolbar button { padding: 6px 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 6px; cursor: pointer; }
 .spec-toolbar .act-link { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; color: var(--accent); text-decoration: none; }
+.spec-toolbar .btn-primary { padding: 6px 16px; border-radius: 6px; background: var(--accent);
+  color: #0c121c; font-weight: 600; text-decoration: none; display: inline-block; }
+.spec-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+.doc-hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
 .spec-toolbar .back-overview { border: none; color: var(--accent); background: none; }
 .spec-toolbar .spacer { flex: 1; }
 .spec-doc { font-size: 13.5px; line-height: 1.55; color: var(--text); word-break: break-word; }

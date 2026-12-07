@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} — Technical Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#e9eaec);--mute:light-dark(#55585e,#9aa0a8);--line:light-dark(#cfd1d5,#2e3136);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:500;line-height:1.1;text-wrap:balance;margin:0}
+a{color:inherit;text-decoration-color:var(--acc);text-underline-offset:3px}
+code{font:0.9em "Geist Mono",ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;font:0.9em "Geist Mono",monospace}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(5vw,16px)}
+.wide{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hero{padding:clamp(36px,6vw,80px) 0 28px;border-bottom:1px solid var(--line)}
+.hero h1{font-size:clamp(34px,5vw,52px);letter-spacing:-0.02em}
+.hero p.sub{font-size:19px;color:var(--mute);margin:14px 0 0;max-width:62ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.facts span{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:14px}
+.facts span b{font-weight:500;color:var(--acc)}
+.brief{margin-top:28px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:18px 22px}
+.brief h3{font-size:16px;margin-bottom:6px}
+.brief ul{margin:0;padding-left:20px}
+nav.toc{position:static;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+@media(min-width:900px){nav.toc{position:sticky;top:0}}
+nav.toc .scroll{display:flex;gap:4px;padding:10px 0;white-space:nowrap}
+nav.toc a{padding:8px 12px;border-radius:6px;font-size:14px;text-decoration:none;color:var(--mute)}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);background:var(--panel);outline:2px solid var(--acc);outline-offset:-2px}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+section{padding:clamp(28px,4vw,56px) 0;border-bottom:1px solid var(--line)}
+section h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:16px;letter-spacing:-0.01em}
+section h3{font-size:19px;margin:24px 0 8px}
+section ul,section ol{padding-left:22px}
+section li{margin:4px 0}
+section blockquote{margin:10px 0;padding:8px 16px;border-left:3px solid var(--acc);color:var(--mute);font-style:italic}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:14px}
+.dia{margin:22px 0 6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dia .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px;color:var(--mute)}
+.dia .bar b{color:var(--ink);font-weight:500}
+.dia button,.ov button{font:500 14px Geist,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.dia button:hover,.dia button:focus-visible{ border-color:var(--acc);outline:2px solid var(--acc);outline-offset:1px}
+.mm{padding:20px;display:flex;justify-content:center;min-height:220px;overflow-x:auto}
+.mm svg{max-width:100%;height:auto}
+.mm.wait::before{content:"Drawing diagram…";color:var(--mute);align-self:center}
+.mm.err{display:block;white-space:pre;font:13px "Geist Mono",monospace}
+.ov{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 96%,transparent);z-index:20;display:none;flex-direction:column}
+.ov.on{display:flex}
+.ov .top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ov .tools{display:flex;gap:6px}
+.ov .stage{flex:1;overflow:auto;padding:24px;display:flex}
+.ov .stage svg{margin:auto;max-width:none!important;height:auto}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>{{ title }} — Technical Design</h1>
+    <p class="sub">{{ pitch }}</p>
+    <div class="facts">
+      {% for f in facts %}<span>{{ f|safe }}</span>{% endfor %}
+    </div>
+    <div class="brief">
+      <h3>Brief for the coding agent</h3>
+      <ul>
+        <li>This is the technical design for <code>{{ title }}</code> ({{ domain }}). Build it phase by phase (see “Milestones”); implement one phase, verify it passes its exit criterion, then stop for review before the next.</li>
+        <li>Treat this document as the contract. If you need to change an architectural decision, say so explicitly in your summary and get approval first.</li>
+        <li>If an item under “Risks and open questions” blocks you, stop and ask rather than guessing.</li>
+        <li>Never commit secrets. Put any credential in <code>.env</code> and document it in <code>.env.example</code>.</li>
+      </ul>
+    </div>
+  </div>
+</header>
+
+<nav class="toc"><div class="wrap scroll">
+  {% for t in toc %}<a href="#{{ t.slug }}">{{ t.title }}</a>{% endfor %}
+</div></nav>
+
+<main>
+{% for s in sections %}
+<section id="{{ s.slug }}">
+  <div class="wrap">
+    <h2>{{ s.title }}</h2>
+    {{ s.html|safe }}
+  </div>
+</section>
+{% endfor %}
+</main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-label="Enlarged diagram">
+  <div class="top"><b id="ovt">Diagram</b><div class="tools"><button id="zo" aria-label="Zoom out">−</button><button id="zr">Fit</button><button id="zi" aria-label="Zoom in">+</button><button id="zc">Close</button></div></div>
+  <div class="stage" id="stage"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+{
+  const ids={{ diagram_ids|safe }};
+  const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+  const vars=d=>d?{background:'#1d1f22',primaryColor:'#2a2d32',primaryBorderColor:'#ff4f00',primaryTextColor:'#e9eaec',lineColor:'#9aa0a8',secondaryColor:'#24272b',tertiaryColor:'#1a1c1f',clusterBkg:'#191b1e',clusterBorder:'#3a3e44',edgeLabelBackground:'#1d1f22',textColor:'#e9eaec',mainBkg:'#2a2d32',nodeBorder:'#ff4f00',attributeBackgroundColorOdd:'#24272b',attributeBackgroundColorEven:'#1d1f22',fontFamily:'Geist, system-ui, sans-serif',fontSize:'17px'}
+    :{background:'#f7f7f8',primaryColor:'#ffffff',primaryBorderColor:'#ff4f00',primaryTextColor:'#111214',lineColor:'#55585e',secondaryColor:'#eef0f2',tertiaryColor:'#f1f2f4',clusterBkg:'#eceef0',clusterBorder:'#c3c6cb',edgeLabelBackground:'#f7f7f8',textColor:'#111214',mainBkg:'#ffffff',nodeBorder:'#ff4f00',attributeBackgroundColorOdd:'#f4f5f6',attributeBackgroundColorEven:'#ffffff',fontFamily:'Geist, system-ui, sans-serif',fontSize:'17px'};
+  let n=0, lastDark=null;
+  const render=async()=>{
+    const d=isDark(); if(d===lastDark) return; lastDark=d;
+    if(!window.mermaid){for(const id of ids){const el=document.getElementById(id);el.classList.remove('wait');el.classList.add('err');el.textContent=(document.getElementById('src-'+id)||{}).textContent||''}return}
+    mermaid.initialize({startOnLoad:false,theme:'base',themeVariables:vars(d),securityLevel:'strict',flowchart:{curve:'basis',padding:18,nodeSpacing:50,rankSpacing:60,htmlLabels:true},er:{fontSize:16,useMaxWidth:true}});
+    for(const id of ids){
+      const el=document.getElementById(id);
+      try{const {svg}=await mermaid.render('m'+id+(n++),document.getElementById('src-'+id).textContent.trim());el.innerHTML=svg;el.classList.remove('wait','err')}
+      catch(e){el.classList.remove('wait');el.classList.add('err');el.textContent=document.getElementById('src-'+id).textContent.trim()}
+    }
+  };
+  render();
+  const mo=new MutationObserver(()=>{render()}); mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>render());
+
+  const ov=document.getElementById('ov'),stage=document.getElementById('stage');let z=1,base=0,opener=null;
+  const apply=()=>{const s=stage.querySelector('svg');if(s){s.style.width=(base*z)+'px'}};
+  const fit=()=>{const s=stage.querySelector('svg');if(!s)return;const vb=s.viewBox.baseVal;const w=vb&&vb.width?vb.width:s.getBBox().width;const sw=stage.clientWidth-48,sh=stage.clientHeight-48;const h=vb&&vb.height?vb.height:w*.6;base=Math.max(Math.min(sw,sh*(w/h)),Math.min(w,sw));z=1;apply()};
+  document.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>{
+    const src=document.getElementById(b.dataset.zoom).querySelector('svg');if(!src)return;
+    opener=b;stage.innerHTML='';const c=src.cloneNode(true);c.removeAttribute('style');c.style.maxWidth='none';stage.appendChild(c);
+    document.getElementById('ovt').textContent=b.parentElement.querySelector('span').textContent;
+    ov.classList.add('on');document.body.style.overflow='hidden';fit();document.getElementById('zc').focus();
+  }));
+  const close=()=>{ov.classList.remove('on');document.body.style.overflow='';stage.innerHTML='';if(opener)opener.focus()};
+  document.getElementById('zc').addEventListener('click',close);
+  document.getElementById('zi').addEventListener('click',()=>{z=Math.min(z*1.25,5);apply()});
+  document.getElementById('zo').addEventListener('click',()=>{z=Math.max(z/1.25,.4);apply()});
+  document.getElementById('zr').addEventListener('click',fit);
+  addEventListener('keydown',e=>{if(!ov.classList.contains('on'))return;if(e.key==='Escape')close();if(e.key==='+'||e.key==='=')document.getElementById('zi').click();if(e.key==='-')document.getElementById('zo').click()});
+}
+</script>
+</body>
+</html>

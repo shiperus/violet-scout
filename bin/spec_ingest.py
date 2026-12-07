@@ -139,6 +139,7 @@ def ingest(job_id: int, mark_failed: bool = False) -> int:
     try:
         decisions = json.loads((d / "decisions.json").read_text())
         markdown = (d / "DESIGN.md").read_text()
+        html = (d / "DESIGN.html").read_text() if (d / "DESIGN.html").exists() else None
     except OSError as exc:
         reason = f"could not read spec files: {exc}"
         _handle_fail(job_id, mark_failed, reason)
@@ -166,9 +167,9 @@ def ingest(job_id: int, mark_failed: bool = False) -> int:
             (idea["id"],)).fetchone()[0] + 1
         # persist DB row
         conn.execute(
-            "INSERT INTO idea_doc (idea_id, version, decisions, markdown, model, created_at) "
-            "VALUES (?,?,?,?,?,?)",
-            (idea["id"], version, json.dumps(decisions), markdown, None, int(time.time())))
+            "INSERT INTO idea_doc (idea_id, version, decisions, markdown, html, model, created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (idea["id"], version, json.dumps(decisions), markdown, html, None, int(time.time())))
         conn.execute(
             "UPDATE doc_job SET status='done', finished_at=? WHERE id=?",
             (int(time.time()), job_id))
@@ -180,6 +181,8 @@ def ingest(job_id: int, mark_failed: bool = False) -> int:
         out.mkdir(parents=True, exist_ok=True)
         (out / "DESIGN.md").write_text(markdown)
         (out / "decisions.json").write_text(json.dumps(decisions, indent=2))
+        if html:
+            (out / "DESIGN.html").write_text(html)
         print(f"spec {job_id}: v{version} stored for idea {idea['id']} → {out}")
     except SpecError as exc:
         error = str(exc)

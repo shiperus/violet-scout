@@ -123,7 +123,12 @@ def test_spec_tab_read_and_regenerate(client):
     conn.close()
 
     frag = c.get(f"/ideas/{iid}/spec").text
-    assert "Download" in frag and 'class="mermaid"' in frag
+    assert "View doc" in frag and "Download .md" in frag and 'class="btn-primary"' in frag
+
+    # no stored HTML -> /spec/doc falls back to a server-rendered standalone page
+    doc = c.get(f"/ideas/{iid}/spec/doc?version=1")
+    assert doc.status_code == 200 and "Technical Design" in doc.text
+    assert "data-zoom" in doc.text  # the mermaid figure + enlarge button rendered
 
     dl = c.get(f"/ideas/{iid}/spec/download?version=1")
     assert dl.status_code == 200 and "## Architecture" in dl.text
@@ -159,6 +164,19 @@ def test_spec_regenerate_requires_building(client):
         "select count(*) from doc_job where idea_id=? and status='queued'", (iid,)).fetchone()[0]
     conn.close()
     assert status == "building" and n == 1
+
+
+def test_spec_doc_serves_stored_html(client):
+    c, iid, _ = client
+    conn = db.connect()
+    html = ("<!DOCTYPE html><html><head><title>Purely Trivia — Technical Design</title></head>"
+            "<body><h1>hello spec</h1></body></html>")
+    conn.execute("insert into idea_doc (idea_id, version, decisions, markdown, html, created_at) "
+                 "values (?, 1, '{}', '# x', ?, 1)", (iid, html))
+    conn.commit()
+    conn.close()
+    r = c.get(f"/ideas/{iid}/spec/doc?version=1")
+    assert r.status_code == 200 and "Purely Trivia" in r.text and "hello spec" in r.text
 
 
 def test_spec_tab_shows_generating_when_job_running(client):

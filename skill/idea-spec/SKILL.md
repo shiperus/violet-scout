@@ -32,6 +32,16 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
      `flowchart TD`/`erDiagram`, under 30 content lines, balanced brackets).
    - Mark anything you're unsure of as an open question instead of guessing.
    - Cite research URLs in the Sources section.
+
+   Then write a **standalone pretty HTML version** of the same doc to
+   `/tmp/spec/<job_id>/DESIGN.html`. Make it a complete, self-contained page
+   (inline CSS, no external framework) with the same content: a hero header
+   with the idea title and a brief, a sticky table of contents, styled
+   sections (concept, market, architecture, data, screens, tech, milestones,
+   testing, risks, sources), Mermaid diagrams rendered client-side (from a CDN,
+   with an "Enlarge" overlay/zoom), a light/dark color scheme via
+   `prefers-color-scheme`, and mobile-friendly layout. It must read well on a
+   desktop browser and a phone.
 5. Run `python3 "$ROOT/bin/spec_ingest.py" <job_id>`.
    If it fails, read the error, fix the files once, and run it again.
    If it fails a second time, run
