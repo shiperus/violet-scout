@@ -1,5 +1,3 @@
-<h3 class="spec-heading">Spec</h3>
-
 {% if job and job.status in ('queued','running') %}
 <div class="spec-status" hx-get="/ideas/{{ idea_id }}/spec" hx-trigger="every 10s" hx-swap="outerHTML">
   <p class="muted">Generating spec… <span class="pill {{ job.status }}">{{ job.status }}</span></p>

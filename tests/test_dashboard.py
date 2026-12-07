@@ -138,8 +138,19 @@ def test_spec_tab_read_and_regenerate(client):
     conn.close()
     assert row["status"] == "queued"
 
-    # list row shows the spec badge
-    assert "specbadge" in c.get("/ideas/list?status=new").text
+    # list row shows the spec badge (idea is now Building after regenerate)
+    assert "specbadge" in c.get("/ideas/list?status=building").text
+
+
+def test_spec_regenerate_moves_idea_to_building(client):
+    c, iid, _ = client
+    assert c.post(f"/api/ideas/{iid}/spec/regenerate").status_code == 200
+    conn = db.connect()
+    assert conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"] == "building"
+    assert conn.execute(
+        "select count(*) from feedback where idea_id=? and status='building'",
+        (iid,)).fetchone()[0] == 1
+    conn.close()
 
 
 def test_spec_tab_shows_generating_when_job_running(client):

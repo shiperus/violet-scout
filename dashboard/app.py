@@ -260,6 +260,14 @@ def api_spec_job(idea_id: int, conn=Depends(get_conn)):
 
 @app.post("/api/ideas/{idea_id}/spec/regenerate", response_class=HTMLResponse)
 def spec_regenerate(idea_id: int, request: Request, conn=Depends(get_conn)):
+    # Generating a spec is the same as moving the idea to Building.
+    info = conn.execute("SELECT status FROM idea WHERE id=?", (idea_id,)).fetchone()
+    if not info:
+        raise HTTPException(404, "idea not found")
+    conn.execute("UPDATE idea SET status='building' WHERE id=?", (idea_id,))
+    conn.execute(
+        "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,'building',?,?)",
+        (idea_id, "spec generated", int(time.time())))
     db.enqueue_doc_job(conn, idea_id, "regenerate")  # no-op if one is queued/running
     conn.commit()
     return idea_spec(idea_id, request, conn)
