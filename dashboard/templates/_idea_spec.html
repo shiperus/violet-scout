@@ -11,13 +11,11 @@
     <select id="spec-ver" onchange="specLoadVer(this.value)">
       {% for v in versions %}<option value="{{ v }}" {{ 'selected' if v == version.version }}>v{{ v }}</option>{% endfor %}
     </select>
-    <a class="btn-primary" href="/ideas/{{ idea_id }}/spec/doc?version={{ version.version }}"
-       target="_blank" rel="noopener">View doc</a>
+    <button class="btn-primary" {% if status == 'building' %}hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
+            hx-target="#spec-body" hx-swap="innerHTML"{% else %}disabled title="Move this idea to Building to rebuild"{% endif %}>Rebuild Doc</button>
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/download?version={{ version.version }}">Download .md</a>
-    <button {% if status == 'building' %}hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
-            hx-target="#spec-body" hx-swap="innerHTML"{% else %}disabled title="Move this idea to Building to regenerate"{% endif %}>Regenerate</button>
-    <span class="spacer"></span>
-    <button onclick="tsShow('overview')" class="back-overview">← Overview</button>
+    <a class="act-link" href="/ideas/{{ idea_id }}/spec/doc?version={{ version.version }}"
+       target="_blank" rel="noopener">View doc</a>
   </div>
   <p class="doc-hint">Open the doc as a full page, or download the Markdown source.</p>
 </div>
