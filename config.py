@@ -44,6 +44,10 @@ SCHEMA_PATH = Path(os.environ.get("TS_SCHEMA_PATH", str(REPO_ROOT / "schema" / "
 # Public base URL used in the Telegram digest's report link (Phase 3 dashboard).
 TS_PUBLIC_URL = os.environ.get("TS_PUBLIC_URL", "http://127.0.0.1:8080")
 
+# v3 spec generation: scratch dir for the LLM passes, and where stored specs go.
+SPEC_TMP = Path(os.environ.get("TS_SPEC_TMP", "/tmp/spec"))
+SPECS_DIR = Path(os.environ.get("TS_SPECS_DIR", str(REPO_ROOT / "data" / "specs")))
+
 ###############################################################################
 # Per-source request budget (anti-hammer guard, per run)
 ###############################################################################

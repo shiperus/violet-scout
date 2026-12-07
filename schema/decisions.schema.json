@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stack", "mvp", "architecture", "data", "monetization", "risks", "competitors"],
+  "properties": {
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine_or_platform", "min_target", "key_libraries"],
+      "properties": {
+        "engine_or_platform": { "type": "string", "minLength": 1 },
+        "min_target": { "type": "string", "minLength": 1 },
+        "key_libraries": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "mvp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in_scope", "out_of_scope", "target_weeks"],
+      "properties": {
+        "in_scope": { "type": "array", "items": { "type": "string" } },
+        "out_of_scope": { "type": "array", "items": { "type": "string" } },
+        "target_weeks": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["style", "components"],
+      "properties": {
+        "style": { "type": "string", "minLength": 1 },
+        "components": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storage", "entities"],
+      "properties": {
+        "storage": { "type": "string", "minLength": 1 },
+        "entities": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "monetization": { "type": "string", "minLength": 1 },
+    "risks": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["risk", "mitigation"],
+        "properties": { "risk": { "type": "string", "minLength": 1 },
+                        "mitigation": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "competitors": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "takeaway"],
+        "properties": { "name": { "type": "string", "minLength": 1 },
+                        "url": { "type": "string" },
+                        "takeaway": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

@@ -27,9 +27,11 @@ echo "==> database"
 mkdir -p data
 "$PY" -c "import sys; sys.path.insert(0, '$ROOT'); import db; db.ensure_db(); print('    db ready:', db.config.DB_PATH); print('    schema version:', [r['version'] for r in db.connect().execute('select version from schema_version')])"
 
-echo "==> skill symlink"
+echo "==> skill symlinks"
 mkdir -p "$HOME/.hermes/profiles/coding/skills/trend-scout"
 ln -sf "$ROOT/skill/trend-scout/SKILL.md" "$HOME/.hermes/profiles/coding/skills/trend-scout/SKILL.md"
+mkdir -p "$HOME/.hermes/profiles/coding/skills/idea-spec"
+ln -sf "$ROOT/skill/idea-spec/SKILL.md" "$HOME/.hermes/profiles/coding/skills/idea-spec/SKILL.md"
 echo "    linked to ~/.hermes/profiles/coding/skills/trend-scout/SKILL.md"
 
 echo "==> dashboard service"
