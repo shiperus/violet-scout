@@ -82,6 +82,20 @@ def test_ingest_rejects_made_up_ref(tmp_path, monkeypatch, capsys):
     conn.close()
 
 
+def test_ingest_rejects_weak_evidence(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    # Both refs exist (steam:100 in rising_items, steam:900 in new_entrants) but
+    # neither is a category/cluster ref → evidence strength must fail.
+    ev = ["steam:100", "steam:900"]
+    rc = ingest.ingest(_valid_report(ev), _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "needs at least 1 ref from rising_categories, new_categories or complaint_clusters" in out
+    conn = db.connect()
+    assert conn.execute("select count(*) from report").fetchone()[0] == 0
+    conn.close()
+
+
 def test_ingest_rejects_near_duplicate_title(tmp_path, monkeypatch, capsys):
     _db(tmp_path, monkeypatch)
     # Put an existing idea from last week in the DB.

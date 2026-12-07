@@ -17,6 +17,9 @@ ideas, and validate/insert them.
    (a streamer, a platform change, a release, a news event). Keep 1-3 URLs each.
 4. Generate exactly 5 game ideas and 5 app ideas. Rules:
    - Each idea cites at least 2 `ref` values from trends.json in `evidence`.
+   - At least 1 of those refs must be from `rising_categories`, `new_categories`
+     or `complaint_clusters`. Chart entries alone (rising_items/new_entrants)
+     are not evidence of demand or a gap.
    - Do not repeat or lightly reword anything in `memory.recent_idea_titles`.
    - Lean toward themes in `memory.liked` and away from `memory.rejected`.
    - Feasible for one developer: Godot/C# for games, Kotlin/Android for apps.

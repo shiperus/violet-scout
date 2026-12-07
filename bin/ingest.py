@@ -38,11 +38,23 @@ def _collect_refs(trends: dict) -> set[str]:
         for e in trends.get(section, []):
             if e.get("ref"):
                 refs.add(e["ref"])
-    for sec in ("rising_categories", "complaint_clusters"):
+    for sec in ("rising_categories", "new_categories", "complaint_clusters"):
         for e in trends.get(sec, []):
             if e.get("ref"):
                 refs.add(e["ref"])
     return refs
+
+
+def _category_refs(trends: dict) -> set[str]:
+    """Refs that establish demand/gap evidence: rising/new categories and
+    complaint clusters. Chart entries alone (rising_items/new_entrants) are not
+    enough — an idea must cite at least one of these."""
+    out: set[str] = set()
+    for sec in ("rising_categories", "new_categories", "complaint_clusters"):
+        for e in trends.get(sec, []):
+            if e.get("ref"):
+                out.add(e["ref"])
+    return out
 
 
 class IngestError(Exception):
@@ -70,7 +82,16 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
                 raise IngestError(
                     f"ideas[{i}].evidence[{j}]: ref '{ref}' not in trends.json")
 
-    # 3. No near-duplicate titles against the last 8 weeks.
+    # 3. Evidence strength: each idea must cite at least one category-level or
+    #    complaint-cluster ref — chart entries alone don't prove demand/gap.
+    cat_refs = _category_refs(trends)
+    for i, idea in enumerate(report["ideas"]):
+        if not any(ref in cat_refs for ref in idea["evidence"]):
+            raise IngestError(
+                f"ideas[{i}].evidence: needs at least 1 ref from rising_categories, "
+                f"new_categories or complaint_clusters (got: {', '.join(idea['evidence'])})")
+
+    # 4. No near-duplicate titles against the last 8 weeks.
     for idea in report["ideas"]:
         for prev in recent_titles:
             if SequenceMatcher(None, idea["title"].lower(), prev.lower()).ratio() > NEAR_DUP_RATIO:
