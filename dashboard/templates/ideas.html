@@ -77,10 +77,15 @@
   function toggleLegend() { if (legend) legend.hidden = !legend.hidden; }
   document.getElementById('keys-help').addEventListener('click', toggleLegend);
   // Keep the JS selection in sync when a row is clicked (row clicks only ever
-  // load the detail — they never mutate status).
+  // load the detail — they never mutate status). Re-query rows so the highlight
+  // still works after a list re-render.
   document.getElementById('idea-list').addEventListener('click', function (e) {
     var row = e.target.closest('.row');
-    if (row) current = parseInt(row.dataset.id, 10);
+    if (!row) return;
+    current = parseInt(row.dataset.id, 10);
+    document.querySelectorAll('#idea-list .row').forEach(function (r) {
+      r.classList.toggle('selected', r === row);
+    });
   });
   function act(status) {
     if (!current) return;
