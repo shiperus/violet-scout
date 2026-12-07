@@ -29,6 +29,50 @@ to build, and shows everything on a local dashboard.
 - Each collector is request-budgeted, offline-testable against recorded
   fixtures, and logs its own `run_log` row.
 
+## Architecture
+
+The system is one shared SQLite database (WAL) that producers write and
+consumers read; no component calls another directly.
+
+```text
+                        ┌─────────────────────────────────────────────┐
+ Steam ─┐               │                                             │
+ Play  ─┼──► collectors ─► SQLite data/trends.db (WAL) ─► dashboard ──┤
+ HN    ─┘    (no LLM,    │  snapshots / complaints / reports / ideas /  │
+             budgeted,   │  feedback / run_log                        │
+             6h cron)    │                                             │
+                        │        ▲                                    │
+                        │        │ trends.json (7-day deltas)          │
+                        │  Hermes weekly skill (LLM) ──► ingest.py ────┤
+                        │  trends.py → agent writes 10 ideas → validates │
+                        │  → inserts → digest                          │
+                        └─────────────────────────────────────────────┘
+
+ Spec generation (click "Building"):
+ feedback API → queued `doc_job` → 10-min dispatcher → Hermes `idea-spec`
+ skill (context → decisions → markdown) → spec_ingest.py validates → stores a
+ versioned spec → shown in the Spec tab (no Telegram).
+```
+
+Collectors write; the dashboard reads everything and writes only `feedback`;
+Hermes (through the skills) writes validated reports and specs. No component
+calls another directly — everything flows through the database.
+
+**Design principles**
+
+1. **Scripts collect, the agent reasons.** Deterministic HTTP/SQL stays in
+   Python; the LLM only reads `trends.json` (a few KB) and writes JSON, so runs
+   stay cheap and reproducible.
+2. **The DB is the contract.** Hermes never formats anything for the UI — it
+   writes validated rows. A replacement UI (e.g. an Android client) uses the
+   same `/api/*` backend unchanged.
+3. **Every idea needs evidence**: ≥2 `ref`s from `trends.json` per idea, ≥1 from
+   a category/cluster — enforced by `ingest.py`, so the LLM can't invent refs.
+4. **Validate before insert** — LLM output is untrusted until it passes the
+   JSON schema + rule checks.
+5. **Fail loudly, skip gracefully** — every run writes a `run_log` row; a
+   collector without credentials logs `skipped` instead of failing the run.
+
 ## Quickstart (fresh machine)
 
 Requires **Python 3.11+**. This sets up collection + dashboard only; the
