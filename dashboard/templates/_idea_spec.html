@@ -11,8 +11,8 @@
     <select id="spec-ver" onchange="specLoadVer(this.value)">
       {% for v in versions %}<option value="{{ v }}" {{ 'selected' if v == version.version }}>v{{ v }}</option>{% endfor %}
     </select>
-    <button hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
-            hx-target="#spec-body" hx-swap="innerHTML">Regenerate</button>
+    <button {% if status == 'building' %}hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
+            hx-target="#spec-body" hx-swap="innerHTML"{% else %}disabled title="Move this idea to Building to regenerate"{% endif %}>Regenerate</button>
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/download?version={{ version.version }}">Download .md</a>
     <span class="spacer"></span>
     <button onclick="tsShow('overview')" class="back-overview">← Overview</button>
@@ -46,8 +46,10 @@ loadMermaid();
 
 {% else %}
 <div class="spec-status">
-  <p class="muted">No spec yet. Move this idea to <b>Building</b> to generate its technical design.</p>
+  <p class="muted">No spec yet.{% if status != 'building' %} Move this idea to <b>Building</b> to generate its technical design.{% endif %}</p>
+  {% if status == 'building' %}
   <button hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
           hx-target="#spec-body" hx-swap="innerHTML">Generate</button>
+  {% endif %}
 </div>
 {% endif %}

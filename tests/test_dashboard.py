@@ -131,26 +131,34 @@ def test_spec_tab_read_and_regenerate(client):
     api = c.get(f"/api/ideas/{iid}/spec").json()
     assert api["spec"]["version"] == 1 and api["versions"] == [1]
 
+    r = c.post(f"/api/ideas/{iid}/feedback", json={"status": "building"})
+    assert r.status_code == 200
     r = c.post(f"/api/ideas/{iid}/spec/regenerate")
     assert r.status_code == 200
     conn = db.connect()
-    row = conn.execute("select kind,status from doc_job where idea_id=? and kind='regenerate'", (iid,)).fetchone()
+    # Building queues a 'generate' job; regenerate is deduped while one is queued
+    n = conn.execute(
+        "select count(*) from doc_job where idea_id=? and status='queued'", (iid,)).fetchone()[0]
     conn.close()
-    assert row["status"] == "queued"
+    assert n == 1
 
     # list row shows the spec badge (idea is now Building after regenerate)
     assert "specbadge" in c.get("/ideas/list?status=building").text
 
 
-def test_spec_regenerate_moves_idea_to_building(client):
+def test_spec_regenerate_requires_building(client):
     c, iid, _ = client
+    # not building -> rejected
+    assert c.post(f"/api/ideas/{iid}/spec/regenerate").status_code == 400
+    # building -> accepted and a job is queued
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "building"}).status_code == 200
     assert c.post(f"/api/ideas/{iid}/spec/regenerate").status_code == 200
     conn = db.connect()
-    assert conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"] == "building"
-    assert conn.execute(
-        "select count(*) from feedback where idea_id=? and status='building'",
-        (iid,)).fetchone()[0] == 1
+    status = conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"]
+    n = conn.execute(
+        "select count(*) from doc_job where idea_id=? and status='queued'", (iid,)).fetchone()[0]
     conn.close()
+    assert status == "building" and n == 1
 
 
 def test_spec_tab_shows_generating_when_job_running(client):

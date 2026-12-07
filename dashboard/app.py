@@ -219,11 +219,12 @@ def idea_detail(idea_id: int, request: Request, conn=Depends(get_conn),
 def idea_spec(idea_id: int, request: Request, conn=Depends(get_conn), version: int = 0):
     if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
         raise HTTPException(404, "idea not found")
+    status = conn.execute("SELECT status FROM idea WHERE id=?", (idea_id,)).fetchone()["status"]
     job = _spec_job(conn, idea_id)
     versions = _spec_versions(conn, idea_id)
     ver = _spec_version(conn, idea_id, version)
     return templates.TemplateResponse(request, "_idea_spec.html", {
-        "idea_id": idea_id, "job": dict(job) if job else None,
+        "idea_id": idea_id, "status": status, "job": dict(job) if job else None,
         "has_spec": bool(versions),
         "versions": [v["version"] for v in versions],
         "version": ver, "rendered": render_md(ver["markdown"]) if ver else "",
@@ -260,14 +261,13 @@ def api_spec_job(idea_id: int, conn=Depends(get_conn)):
 
 @app.post("/api/ideas/{idea_id}/spec/regenerate", response_class=HTMLResponse)
 def spec_regenerate(idea_id: int, request: Request, conn=Depends(get_conn)):
-    # Generating a spec is the same as moving the idea to Building.
+    # Spec generation is only available for ideas in Building status. Moving the
+    # idea to Building (feedback API) is what enqueues a spec job.
     info = conn.execute("SELECT status FROM idea WHERE id=?", (idea_id,)).fetchone()
     if not info:
         raise HTTPException(404, "idea not found")
-    conn.execute("UPDATE idea SET status='building' WHERE id=?", (idea_id,))
-    conn.execute(
-        "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,'building',?,?)",
-        (idea_id, "spec generated", int(time.time())))
+    if info["status"] != "building":
+        raise HTTPException(400, "idea must be in Building status to generate a spec")
     db.enqueue_doc_job(conn, idea_id, "regenerate")  # no-op if one is queued/running
     conn.commit()
     return idea_spec(idea_id, request, conn)
