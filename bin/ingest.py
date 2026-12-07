@@ -82,7 +82,7 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
                 raise IngestError(
                     f"ideas[{i}].evidence[{j}]: ref '{ref}' not in trends.json")
 
-    # 3. Evidence strength: each idea must cite at least one category-level or
+    # 4. Evidence strength: each idea must cite at least one category-level or
     #    complaint-cluster ref — chart entries alone don't prove demand/gap.
     cat_refs = _category_refs(trends)
     for i, idea in enumerate(report["ideas"]):
@@ -91,7 +91,24 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
                 f"ideas[{i}].evidence: needs at least 1 ref from rising_categories, "
                 f"new_categories or complaint_clusters (got: {', '.join(idea['evidence'])})")
 
-    # 4. No near-duplicate titles against the last 8 weeks.
+    # 5. Ranking: within each domain, ranks are exactly 1..5 with no ties.
+    for domain in ("game", "app"):
+        ranks = sorted(i["rank"] for i in report["ideas"] if i["domain"] == domain)
+        if ranks != [1, 2, 3, 4, 5]:
+            raise IngestError(
+                f"{domain} ideas: ranks must be exactly [1,2,3,4,5] (got {ranks})")
+
+    # 6. Score spread: within each domain, each dimension uses >= 3 distinct values.
+    for domain in ("game", "app"):
+        domain_ideas = [i for i in report["ideas"] if i["domain"] == domain]
+        for dim in ("demand", "gap", "feasibility"):
+            distinct = sorted({i["scores"][dim] for i in domain_ideas})
+            if len(distinct) < 3:
+                raise IngestError(
+                    f"{domain} ideas: score '{dim}' uses only {len(distinct)} "
+                    f"distinct value(s) {distinct}; need at least 3")
+
+    # 7. No near-duplicate titles against the last 8 weeks.
     for idea in report["ideas"]:
         for prev in recent_titles:
             if SequenceMatcher(None, idea["title"].lower(), prev.lower()).ratio() > NEAR_DUP_RATIO:
@@ -152,12 +169,14 @@ def ingest(report: dict, trends: dict, digest_out=None) -> int:
                  json.dumps(t.get("sources", []))))
         for idea in report["ideas"]:
             conn.execute(
-                """INSERT INTO idea (report_id,title,domain,pitch,evidence,
-                                     score_demand,score_gap,score_feasibility,mvp_weeks)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO idea (report_id,title,domain,pitch,evidence,rank,
+                                     score_demand,score_gap,score_feasibility,score_reasons,mvp_weeks)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (report_id, idea["title"], idea["domain"], idea["pitch"],
-                 json.dumps(idea["evidence"]), idea["scores"]["demand"],
-                 idea["scores"]["gap"], idea["scores"]["feasibility"], idea["mvp_weeks"]))
+                 json.dumps(idea["evidence"]), idea["rank"],
+                 idea["scores"]["demand"], idea["scores"]["gap"],
+                 idea["scores"]["feasibility"], json.dumps(idea.get("score_reasons", {})),
+                 idea["mvp_weeks"]))
         conn.execute("COMMIT")
         status = "ok"
         rows_written = 1 + len(report["trends"]) + len(report["ideas"])

@@ -23,8 +23,13 @@ ideas, and validate/insert them.
    - Do not repeat or lightly reword anything in `memory.recent_idea_titles`.
    - Lean toward themes in `memory.liked` and away from `memory.rejected`.
    - Feasible for one developer: Godot/C# for games, Kotlin/Android for apps.
-5. Score each idea 1-5 for demand, gap, and feasibility, and estimate `mvp_weeks`
-   (1-26). Scores are integers.
+5. Rank and score the ideas against each other, not in isolation:
+   - Give each idea a `rank` from 1 (best) to 5 within its domain; no ties.
+   - Score demand, gap and feasibility 1-5. Within each domain, each dimension
+     must use at least 3 different values. Use the full range: a 5 is rare, a 1
+     is allowed.
+   - Give a one-line reason per score in `score_reasons`, citing the signal.
+   - Estimate `mvp_weeks` (1-26). Scores are integers.
 6. Write the result to /tmp/report.json, matching
    /home/shiperus/trend-scout/schema/report.schema.json (exactly 10 ideas, 5 per
    domain; every `evidence` array has >= 2 refs).

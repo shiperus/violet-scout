@@ -22,17 +22,31 @@ def _trends():
     }
 
 
-def _idea(domain, n, evidence):
+def _idea(domain, n, evidence, scoring):
+    rank, scores = scoring
     return {
         "title": f"{domain} idea {n}", "domain": domain, "pitch": "2-3 sentences pitch.",
-        "evidence": evidence,
-        "scores": {"demand": 4, "gap": 3, "feasibility": 5}, "mvp_weeks": 3,
+        "evidence": evidence, "rank": rank, "scores": dict(scores),
+        "score_reasons": {"demand": "reason-demand", "gap": "reason-gap",
+                          "feasibility": "reason-feasibility"},
+        "mvp_weeks": 3,
     }
 
 
+# Ranks 1..5 per domain; scores chosen so each dimension spans >= 3 distinct
+# values (demand {3,4,5}, gap {2,3,4}, feasibility {3,4,5}).
+_DOMAIN_SCORING = [
+    (1, {"demand": 5, "gap": 4, "feasibility": 3}),
+    (2, {"demand": 4, "gap": 3, "feasibility": 5}),
+    (3, {"demand": 4, "gap": 3, "feasibility": 5}),
+    (4, {"demand": 3, "gap": 2, "feasibility": 4}),
+    (5, {"demand": 3, "gap": 2, "feasibility": 4}),
+]
+
+
 def _valid_report(evidence):
-    games = [_idea("game", i, evidence) for i in range(5)]
-    apps = [_idea("app", i, evidence) for i in range(5)]
+    games = [_idea("game", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(5)]
+    apps = [_idea("app", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(5)]
     return {
         "report_date": "2026-12-07",
         "summary_md": "A solid overview of the week's movements in games and apps.",
@@ -116,11 +130,35 @@ def test_ingest_rejects_near_duplicate_title(tmp_path, monkeypatch, capsys):
     assert "near-duplicates" in out
 
 
+def test_ingest_rejects_flat_scores(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    for idea in report["ideas"]:
+        if idea["domain"] == "game":
+            idea["scores"] = {"demand": 3, "gap": 4, "feasibility": 4}
+    rc = ingest.ingest(report, _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "score 'demand' uses only 1 distinct value" in out
+
+
+def test_ingest_rejects_duplicate_ranks(tmp_path, monkeypatch, capsys):
+    _db(tmp_path, monkeypatch)
+    report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
+    games = [i for i in report["ideas"] if i["domain"] == "game"]
+    games[0]["rank"] = games[1]["rank"] = 2
+    rc = ingest.ingest(report, _trends())
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "ranks must be exactly [1,2,3,4,5]" in out
+
+
 def test_ingest_schema_and_domain_rules(tmp_path, monkeypatch, capsys):
     _db(tmp_path, monkeypatch)
     # 6 games 4 apps → fail domain balance even if schema passes.
     report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
-    report["ideas"].append(_idea("game", "extra", ["steam:100", "gplay-cat:PRODUCTIVITY"]))
+    report["ideas"].append(
+        _idea("game", "extra", ["steam:100", "gplay-cat:PRODUCTIVITY"], _DOMAIN_SCORING[4]))
     del report["ideas"][5]  # remove one app → 6 game, 4 app
     rc = ingest.ingest(report, _trends())
     assert rc == 1
