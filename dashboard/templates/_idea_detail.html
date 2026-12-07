@@ -59,5 +59,8 @@
 function tsShow(tab) {
   document.getElementById('overview-body').hidden = (tab !== 'overview');
   document.getElementById('spec-body').hidden = (tab !== 'spec');
+  document.querySelectorAll('.detail-tabs button').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.tab === tab);
+  });
 }
 </script>
