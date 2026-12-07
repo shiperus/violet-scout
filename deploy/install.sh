@@ -2,10 +2,12 @@
 # Trend Scout install/upgrade — idempotent. Run: ./deploy/install.sh
 #
 # Creates the venv + deps, initializes the DB, writes .env from .env.example if
-# missing, symlinks the trend-scout skill for Hermes, installs+starts the
-# dashboard systemd unit, and prints the cron commands.
+# missing, symlinks the Hermes skills (if Hermes is present), and installs+starts
+# the dashboard systemd unit (generated from the portable template).
+#
+# All paths are derived from this file's location, so it works from anywhere.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cd "$ROOT"
 PY="$ROOT/.venv/bin/python"
 
@@ -15,7 +17,7 @@ if [[ ! -x "$PY" ]]; then
 fi
 "$PY" -m pip install --quiet --upgrade pip
 "$PY" -m pip install --quiet requests python-dotenv google-play-scraper \
-    jsonschema fastapi uvicorn jinja2 python-multipart pyyaml
+    jsonschema fastapi uvicorn jinja2 python-multipart pyyaml markdown-it-py
 
 echo "==> .env"
 if [[ ! -f .env ]]; then
@@ -27,15 +29,26 @@ echo "==> database"
 mkdir -p data
 "$PY" -c "import sys; sys.path.insert(0, '$ROOT'); import db; db.ensure_db(); print('    db ready:', db.config.DB_PATH); print('    schema version:', [r['version'] for r in db.connect().execute('select version from schema_version')])"
 
-echo "==> skill symlinks"
-mkdir -p "$HOME/.hermes/profiles/coding/skills/trend-scout"
-ln -sf "$ROOT/skill/trend-scout/SKILL.md" "$HOME/.hermes/profiles/coding/skills/trend-scout/SKILL.md"
-mkdir -p "$HOME/.hermes/profiles/coding/skills/idea-spec"
-ln -sf "$ROOT/skill/idea-spec/SKILL.md" "$HOME/.hermes/profiles/coding/skills/idea-spec/SKILL.md"
-echo "    linked to ~/.hermes/profiles/coding/skills/trend-scout/SKILL.md"
+# Hermes skills (optional). Symlinking only needs Hermes to be present; the
+# skills' ROOT default line in SKILL.md is what points them at the repo.
+HERMES_SKILLS_DIR="${TS_HERMES_SKILLS_DIR:-$HOME/.hermes/profiles/coding/skills}"
+echo "==> Hermes skills (optional)"
+if [[ -d "$HOME/.hermes" ]]; then
+    mkdir -p "$HERMES_SKILLS_DIR/trend-scout" "$HERMES_SKILLS_DIR/idea-spec"
+    ln -sf "$ROOT/skill/trend-scout/SKILL.md" "$HERMES_SKILLS_DIR/trend-scout/SKILL.md"
+    ln -sf "$ROOT/skill/idea-spec/SKILL.md" "$HERMES_SKILLS_DIR/idea-spec/SKILL.md"
+    echo "    linked skills into $HERMES_SKILLS_DIR"
+    echo "    (if your repo path differs from the skills' ROOT default, edit the"
+    echo "     'ROOT=' line at the top of each SKILL.md)"
+
+else
+    echo "    Hermes not found under ~/.hermes — skipped (collect + dashboard still work;"
+    echo "    weekly reports / specs need Hermes + the skills)."
+fi
 
 echo "==> dashboard service"
-sudo cp deploy/trend-scout-dashboard.service /etc/systemd/system/trend-scout-dashboard.service
+sudo sed -e "s|@ROOT@|$ROOT|g" -e "s|@ROOT_USER@|$(id -un)|g" \
+    deploy/trend-scout-dashboard.service.in > /etc/systemd/system/trend-scout-dashboard.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now trend-scout-dashboard
 sudo systemctl --no-pager status trend-scout-dashboard --lines=3 || true

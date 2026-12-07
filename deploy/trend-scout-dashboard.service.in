@@ -1,0 +1,15 @@
+[Unit]
+Description=Trend Scout dashboard
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=@ROOT_USER@
+WorkingDirectory=@ROOT@
+EnvironmentFile=-@ROOT@/.env
+ExecStart=@ROOT@/.venv/bin/uvicorn dashboard.app:app \
+  --host ${TS_DASHBOARD_HOST:-127.0.0.1} --port ${TS_DASHBOARD_PORT:-8080} --workers 1
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,11 @@ You are producing the weekly Trend Scout report. The market data has already
 been collected by scripts; your job is to interpret it, generate grounded
 ideas, and validate/insert them.
 
-1. Run: `python3 /home/shiperus/trend-scout/bin/trends.py --days 7 --out /tmp/trends.json`.
+Set the repo root (edit this one default, or set TS_REPO_ROOT, if your clone
+lives elsewhere):
+ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
+
+1. Run: `python3 "$ROOT/bin/trends.py" --days 7 --out /tmp/trends.json`.
    If it exits non-zero, send "Trend Scout: trends.py failed" plus stderr and stop.
 2. Read /tmp/trends.json. It has: `window`, `rising_items`, `rising_categories`,
    `new_entrants`, `complaint_clusters`, and `memory` (your past ideas + liked/rejected).
@@ -31,9 +35,9 @@ ideas, and validate/insert them.
    - Give a one-line reason per score in `score_reasons`, citing the signal.
    - Estimate `mvp_weeks` (1-26). Scores are integers.
 6. Write the result to /tmp/report.json, matching
-   /home/shiperus/trend-scout/schema/report.schema.json (exactly 10 ideas, 5 per
+   "$ROOT/schema/report.schema.json" (exactly 10 ideas, 5 per
    domain; every `evidence` array has >= 2 refs).
-7. Run: `python3 /home/shiperus/trend-scout/bin/ingest.py /tmp/report.json`.
+7. Run: `python3 "$ROOT/bin/ingest.py" /tmp/report.json`.
    If it fails, read the error, fix report.json once, and run it again.
    If it fails twice, send "Trend Scout: ingest failed" with the error and stop.
 8. Reply with the digest text printed by ingest.py, unchanged. (The cron's

@@ -8,7 +8,11 @@ description: Generate a technical design document for a Trend Scout idea that CJ
 The request tells you which `doc_job` to build (the number in "for doc_job N").
 Use that as `<job_id>` below.
 
-1. Run `python3 /home/shiperus/trend-scout/bin/spec_context.py <job_id>` and read
+Set the repo root (edit this one default, or set TS_REPO_ROOT, if your clone
+lives elsewhere):
+ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
+
+1. Run `python3 "$ROOT/bin/spec_context.py" <job_id>` and read
    `/tmp/spec/<job_id>/context.json`.
 2. Research with web search (at most 8 searches):
    - 3-5 closest existing products: what they do well, what users complain about.
@@ -16,11 +20,11 @@ Use that as `<job_id>` below.
    - Store or platform rules that affect scope (e.g. Play policies for photo or
      finance apps). Keep every URL you rely on.
 3. Decisions pass: write `/tmp/spec/<job_id>/decisions.json` matching
-   `/home/shiperus/trend-scout/schema/decisions.schema.json`. Decide stack details,
+   `"$ROOT/schema/decisions.schema.json"`. Decide stack details,
    MVP scope (in and out), architecture style, data storage, and the 3-5 biggest
    risks. Follow `cj_notes` over your own preferences. Use the stack in
    context.stack (Godot 4 + C# for games, Kotlin/Compose for apps).
-4. Write pass: fill the template `/home/shiperus/trend-scout/templates/spec_<domain>.md`
+4. Write pass: fill the template `"$ROOT/templates/spec_<domain>.md"`
    into `/tmp/spec/<job_id>/DESIGN.md`, replacing the `{TITLE}`/`{DOMAIN}`
    placeholders and every `_Replace with..._` line with real content. Rules:
    - Every decision in decisions.json must appear in the doc; never contradict it.
@@ -28,10 +32,10 @@ Use that as `<job_id>` below.
      `flowchart TD`/`erDiagram`, under 30 content lines, balanced brackets).
    - Mark anything you're unsure of as an open question instead of guessing.
    - Cite research URLs in the Sources section.
-5. Run `python3 /home/shiperus/trend-scout/bin/spec_ingest.py <job_id>`.
+5. Run `python3 "$ROOT/bin/spec_ingest.py" <job_id>`.
    If it fails, read the error, fix the files once, and run it again.
    If it fails a second time, run
-   `python3 /home/shiperus/trend-scout/bin/spec_ingest.py <job_id> --mark-failed`
+   `python3 "$ROOT/bin/spec_ingest.py" <job_id> --mark-failed`
    and stop; the error is already logged.
 6. Reply with `spec <job_id>: done` (or `spec <job_id>: failed`). No Telegram
    message; the dashboard Spec tab and Run health show the result.

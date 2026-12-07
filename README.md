@@ -1,70 +1,104 @@
 # Trend Scout
 
-Self-hosted pipeline on the Raspberry Pi that collects **game and app market
-signals**, uses Hermes to summarize trends and generate evidence-backed ideas,
-and shows the results on a personal dashboard.
+Self-hosted pipeline on a Raspberry Pi (or any Linux box) that collects **game
+and app market signals**, uses an LLM agent to summarize trends and generate
+evidence-backed ideas, auto-writes a **technical spec** for any idea you decide
+to build, and shows everything on a local dashboard.
 
-Implementation follows `trend-scout-design.md`. Built phase by phase;
-**Phases 1–3 are built and live-verified on the Pi.**
+- **Collect** — Steam (top sellers + tag watchlist), Google Play (charts +
+  low-star reviews), HN Algolia (Ask/Show HN). No credentials required.
+- **Synthesize** — a weekly run computes 7-day deltas (`trends.json`) and an LLM
+  agent writes a validated report: 5 game + 5 app ideas, each ranked, scored
+  (demand/gap/feasibility) with reasons, and citing real evidence.
+- **Spec** — move an idea to **Building** and a technical design doc
+  (Godot/C# or Kotlin/Compose) is generated in the background and shown in the
+  Spec tab.
+- **Dashboard** — FastAPI + HTMX: ideas board (rate ideas → feeds next week),
+  trends charts, reports, and run health.
 
-## Status
+## Features
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 1 | Schema, Steam + Google Play collectors, `collect_all`, `run_log` | ✅ built & live-verified |
-| 2 | `trends.py`, `report.schema.json`, `ingest.py`, `trend-scout` skill, Telegram digest + alerts | ✅ built & tested |
-| 3 | Dashboard (FastAPI + HTMX), systemd, feedback API | ✅ built & live (systemd) |
-| 4 | More sources, better clustering, Hub tabs | pending |
+- Hybrid **Steam tag watchlist**: pinned tags always tracked + tags discovered
+  from top sellers, kept for 28 days.
+- Strong **validation** before anything hits the DB: ideas must be 5 game + 5
+  app, ranks unique per domain, each score dimension uses ≥3 distinct values,
+  every idea cites ≥1 category/cluster-level ref, no near-duplicate titles.
+- **Spec generation** queue + worker: job dedup, 10-min dispatcher through a
+  Hermes skill, offline validation (schema, sections, Mermaid, evidence refs),
+  versioned (`v1`, `v2`, …) + per-version files.
+- Each collector is request-budgeted, offline-testable against recorded
+  fixtures, and logs its own `run_log` row.
+
+## Quickstart (fresh machine)
+
+Requires **Python 3.11+**. This sets up collection + dashboard only; the
+LLM report/spec features need [Hermes](https://hermes-agent.nousresearch.com)
+(see below).
+
+```bash
+git clone <your-repo-url> trend-scout
+cd trend-scout
+./deploy/install.sh            # venv, deps, DB, .env (from .env.example), systemd unit
+cp .env.example .env           # (install.sh does this if .env missing) — edit as needed
+
+# run a one-off collection (the cron does this every 6 h):
+.venv/bin/python bin/collect_all.py
+
+# dashboard (also started as a systemd unit by install.sh):
+.venv/bin/uvicorn dashboard.app:app --host ${TS_DASHBOARD_HOST:-127.0.0.1} --port ${TS_DASHBOARD_PORT:-8080}
+```
+Open `http://<host>:8080`. Headless tests are fully offline:
+
+```bash
+.venv/bin/python -m pytest -q      # 64 tests, no network
+```
+
+## Enabling the LLM features (weekly report / specs)
+
+These run through **Hermes Agent** and need two things:
+
+1. **Hermes with an LLM provider** configured.
+2. **The two skills linked into Hermes.** `install.sh` does this automatically
+   when it finds `~/.hermes`; otherwise set `TS_HERMES_SKILLS_DIR` to your
+   Hermes skills dir and symlink `skill/trend-scout` and `skill/idea-spec`.
+
+Then create the cron jobs (install.sh prints these):
+
+```bash
+hermes cron create "0 */6 * * *" "trend-scout collect" --no-agent --script trend-scout-collect.sh
+hermes cron create "0 9 * * 1"   "Run the trend-scout skill weekly report" --skill trend-scout
+hermes cron create "*/10 * * * *" "trend-scout spec dispatch" --no-agent --script trend-scout-spec-dispatch.sh
+```
+
+The skills reference the repo via `ROOT="${TS_REPO_ROOT:-<your-path>}"` — set
+`TS_REPO_ROOT` (or edit that one default line in each `SKILL.md`) so the agent
+finds your clone.
+
+## Config
+
+- `.env` — real settings/secrets (never committed). `.env.example` documents
+  every key with safe defaults.
+- `config.yaml` — Steam pinned tags + discovery TTL, list caps.
+- The SQLite DB lives in `data/trends.db` (WAL); `data/` is git-ignored.
 
 ## Layout
 
 ```
-schema/             db.sql (the contract) + report.schema.json
-config.py           env-driven configuration (.env at repo root)
-db.py               SQLite (WAL) helpers + run_log
-collectors/         base.py + steam.py + gplay.py
-bin/
-  collect_all.py    collection orchestration (per-source run_log)
-  collect_all.sh    no-agent cron entry point (silent on success)
-  trends.py         weekly delta/cluster computation → /tmp/trends.json
-  ingest.py         validate report JSON, insert, print Telegram digest
-  stale_check.py    daily "no collection in 24 h" watchdog
-skill/trend-scout/  weekly synthesis instructions (symlinked into Hermes)
-dashboard/          FastAPI app + Jinja2/HTMX templates + static
-deploy/             systemd unit + install.sh
-tests/              offline fixture-based tests (28)
-```
-
-## Cron jobs (Hermes, coding profile)
-
-| Job | Schedule | Kind |
-| --- | --- | --- |
-| `trend-scout collect` | every 6 h | no-agent script (silent on success) |
-| `trend-scout weekly report` | Mon 09:00 WIB | agent + `trend-scout` skill (delivery: local — read on the dashboard) |
-| `trend-scout stale check` | daily 08:00 | no-agent watchdog |
-
-## Setup / upgrade
-
-```bash
-./deploy/install.sh    # idempotent: venv, deps, DB, .env, skill symlink, systemd
-```
-
-## Dashboard
-
-`http://127.0.0.1:8080` by default (local-only until Tailscale is set up).
-Pages: **Ideas** board (rate ideas → shows up in next week's memory),
-**Trends** (30-day sparklines), **Reports**, **Run health**. JSON API under
-`/api/*` for a future Android client.
-
-## Tests
-
-```bash
-.venv/bin/python -m pytest -q   # offline; real endpoints are marked `live`
+bin/           collect_all, trends, ingest, stale_check, spec_{context,dispatch,ingest}
+collectors/    base + steam + gplay + hn + reddit (one module, shared interface)
+dashboard/     FastAPI app + Jinja2/HTMX templates + static
+schema/        db.sql, report.schema.json, decisions.schema.json, migrations/
+templates/     spec_game.md (Godot), spec_app.md (Kotlin/Compose)
+skill/         trend-scout + idea-spec (Hermes skills)
+deploy/        install.sh + systemd unit template
+tests/         offline suite + recorded fixtures
 ```
 
 ## Conventions
 
 - Secrets live only in `.env` (never committed); `.env.example` documents them.
-- The SQLite DB and runtime data are git-ignored.
+- The DB and runtime data are git-ignored (`.env`, `.venv/`, `data/`).
 - Every collector is bounded by a per-source request budget and has an offline
   test seam (recorded fixtures).
+- Reports/ideas/specs fail loudly on `run_log`; collectors without credentials
+  log `skipped` instead of failing the run.
