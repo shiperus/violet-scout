@@ -90,6 +90,38 @@ def test_trends_computes_rising_and_memory(tmp_path):
     assert data["memory"]["rejected"] == [{"title": "Rejected Thing", "note": "too niche"}]
 
 
+def test_new_tag_appears_in_new_categories_not_rising(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    old, new = NOW - 8 * DAY, NOW
+    two_days_ago = NOW - 2 * DAY
+
+    db.insert_snapshots(conn, [
+        # mature category (8 days of history) -> rising, not new
+        _mk("100", "review_count", 100, old, "cozy"),
+        _mk("100", "review_count", 300, new, "cozy"),
+        # tag first tracked only 2 days ago -> new_categories, NO change_7d
+        _mk("500", "tag_items", 4, two_days_ago, "extraction"),
+        _mk("500", "tag_items", 8, new, "extraction"),
+    ])
+    conn.close()
+
+    data = trends.TrendComputer(db.connect(tmp_path / "t.db"), days=7).compute()
+    new_cats = {c["ref"]: c for c in data["new_categories"]}
+    rising = {c["ref"] for c in data["rising_categories"]}
+
+    # a tag first tracked 2 days ago is new, not rising
+    assert "steam-tag:extraction" in new_cats
+    assert "steam-tag:extraction" not in rising
+    ext = new_cats["steam-tag:extraction"]
+    assert ext["first_seen"] == time.strftime("%Y-%m-%d", time.gmtime(two_days_ago))
+    assert "change_7d" not in ext  # new items never get a fake percentage
+
+    # a mature category is rising, not new
+    assert "steam-tag:cozy" in rising
+    assert "steam-tag:cozy" not in new_cats
+
+
 def test_trends_empty_db_fails(tmp_path):
     conn = db.connect(tmp_path / "empty.db")
     db.init_db(conn)

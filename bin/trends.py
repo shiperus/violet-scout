@@ -40,6 +40,7 @@ DELTA_METRICS = ("review_count", "ccu", "installs", "owners")
 # Caps to keep the prompt under ~8k tokens.
 CAP_RISING = 30
 CAP_CATEGORIES = 15
+CAP_NEW_CATEGORIES = 10
 CAP_ENTRANTS = 15
 CAP_CLUSTERS = 20
 
@@ -194,7 +195,7 @@ class TrendComputer:
         old = self.older()
         agg: dict[tuple, dict] = {}
         for r in self.latest():
-            if r["metric"] not in DELTA_METRICS or not r["category"]:
+            if r["metric"] not in DELTA_METRICS or not r["category"] or r["source"] == "hn":
                 continue
             o = old.get((r["source"], r["item_id"], r["metric"]))
             c = change(r["metric"], o, r["value"])
@@ -215,6 +216,42 @@ class TrendComputer:
         out = [d for d in out if d["change_7d"] > 0.01]
         out.sort(key=lambda d: d["change_7d"], reverse=True)
         return out[:CAP_CATEGORIES]
+
+    def category_first_seen(self) -> dict:
+        """{(source, category): first captured_at} across all history."""
+        rows = self.conn.execute(
+            """SELECT source, category, MIN(captured_at) AS first FROM snapshot
+               WHERE category IS NOT NULL AND category != ''
+               GROUP BY source, category""").fetchall()
+        return {(r["source"], r["category"]): r["first"] for r in rows}
+
+    def new_categories(self) -> list[dict]:
+        """Categories/tags with <7 days of history.
+
+        Anything whose first observation falls in the window (<7 days old) gets
+        NO change_7d and is listed here instead of rising_categories — a newly
+        tracked tag must not report a fake +900%.
+        """
+        first = self.category_first_seen()
+        seen = {(r["source"], r["category"])
+                for r in self.latest() if r["category"] and r["source"] != "hn"}
+        out = []
+        for source, category in sorted(seen):
+            fs = first.get((source, category))
+            if fs is None or fs < self.window_start:
+                continue  # has >=7 days of history → rising_categories territory
+            n = self.conn.execute(
+                """SELECT COUNT(DISTINCT item_id) FROM snapshot
+                   WHERE source=? AND category=? AND captured_at>=?""",
+                (source, category, self.window_start)).fetchone()[0]
+            out.append({
+                "ref": category_ref(source, category),
+                "domain": "game" if source == "steam" else "app",
+                "first_seen": date_str(fs),
+                "items": n,
+            })
+        out.sort(key=lambda c: c["items"], reverse=True)
+        return out[:CAP_NEW_CATEGORIES]
 
     def new_entrants(self) -> list[dict]:
         first_seen = {}
@@ -295,6 +332,7 @@ class TrendComputer:
             "window": {"from": date_str(self.window_start), "to": date_str(self.ref)},
             "rising_items": self.rising_items(),
             "rising_categories": self.rising_categories(),
+            "new_categories": self.new_categories(),
             "new_entrants": self.new_entrants(),
             "complaint_clusters": self.complaint_clusters(),
             "memory": self.memory(),
