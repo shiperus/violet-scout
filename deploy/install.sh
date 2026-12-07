@@ -25,7 +25,7 @@ fi
 
 echo "==> database"
 mkdir -p data
-"$PY" -c "import sys; sys.path.insert(0, '$ROOT'); import db; db.ensure_db(); print('    db ready:', db.config.DB_PATH)"
+"$PY" -c "import sys; sys.path.insert(0, '$ROOT'); import db; db.ensure_db(); print('    db ready:', db.config.DB_PATH); print('    schema version:', [r['version'] for r in db.connect().execute('select version from schema_version')])"
 
 echo "==> skill symlink"
 mkdir -p "$HOME/.hermes/profiles/coding/skills/trend-scout"
