@@ -18,7 +18,11 @@ Metrics (domain='game'):
   review_count, ccu, owners  SteamSpy
   tag_items                  # top games currently carrying each active tag
 
-No complaints from Steam.
+No complaints from Steam (deliberate): Steam's review-text endpoint
+(store.steampowered.com/appreviews, verified 2026-12) redirects to the store
+homepage for unattended scripts, and working around that is against the repo's
+non-goal of not bypassing access restrictions. Steam contributes counts/owners/
+ccu/tags; low-star review-text complaints come from the Play and HN collectors.
 """
 from __future__ import annotations
 
