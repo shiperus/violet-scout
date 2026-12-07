@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import time
 from pathlib import Path
 
 from collectors.base import Complaint, Snapshot
@@ -25,6 +26,34 @@ def connect(db_path: str | Path | None = None) -> sqlite3.Connection:
 def init_db(conn: sqlite3.Connection, schema_path: str | Path | None = None) -> None:
     conn.executescript(Path(schema_path if schema_path is not None else config.SCHEMA_PATH).read_text())
     conn.commit()
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Apply pending migrations from schema/migrations/*.sql.
+
+    Tracked by a `schema_version` table (migrations are versioned by the leading
+    integer of the filename). Runs once per version; never re-applies. Safe to
+    call on every connection open (no-op once current).
+    """
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_version "
+        "(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)")
+    applied = {r[0] for r in conn.execute("SELECT version FROM schema_version").fetchall()}
+    mig_dir = Path(config.SCHEMA_PATH).parent / "migrations"
+    if not mig_dir.is_dir():
+        return
+    for f in sorted(mig_dir.glob("*.sql")):
+        try:
+            version = int(f.name.split("_")[0])
+        except ValueError:
+            continue
+        if version in applied:
+            continue
+        conn.executescript(f.read_text())
+        conn.execute(
+            "INSERT INTO schema_version (version, applied_at) VALUES (?,?)",
+            (version, int(time.time())))
+        conn.commit()
 
 
 def insert_snapshots(conn: sqlite3.Connection, snapshots: list[Snapshot]) -> int:
@@ -69,7 +98,7 @@ def insert_complaints(conn: sqlite3.Connection, complaints: list[Complaint]) -> 
 def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: int,
             status: str, rows_written: int = 0, error: str | None = None) -> None:
     """Append a run_log row. Job is e.g. 'collect:steam' or 'scout:weekly'.
-    Status is one of ok|partial|failed (validated by the CHECK constraint)."""
+    Status is one of ok|partial|failed|skipped (validated by the CHECK)."""
     conn.execute(
         """INSERT INTO run_log (job, started_at, finished_at, status, rows_written, error)
            VALUES (?,?,?,?,?,?)""",
@@ -79,10 +108,11 @@ def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: in
 
 
 def ensure_db(db_path: str | Path | None = None) -> sqlite3.Connection:
-    """Open (creating if needed) and initialize the schema. Convenience for
-    entry points and tests."""
+    """Open (creating if needed), initialize the base schema, and apply any
+    pending migrations. Convenience for entry points and tests."""
     path = Path(db_path if db_path is not None else config.DB_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(path)
     init_db(conn)
+    migrate(conn)
     return conn

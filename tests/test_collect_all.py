@@ -65,6 +65,28 @@ def test_collect_all_isolates_failure_and_alerts(tmp_path, monkeypatch, capsys):
     assert statuses == {"collect:bad": "failed", "collect:good": "ok"}
 
 
+def test_collect_all_skips_disabled_source_without_alert(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ca.config, "DB_PATH", str(tmp_path / "trends.db"))
+
+    class Skipped:
+        def collect(self, budget=None):
+            raise ca.SkipCollector("REDDIT_CLIENT_ID not set; skipped")
+
+    class Good:
+        def collect(self, budget=None):
+            return _result("good")
+
+    monkeypatch.setattr(ca, "COLLECTORS",
+                        {"skip": (Skipped, 0), "good": (Good, 10)})
+    assert ca.main() == 0            # a skip is not a failure
+    assert capsys.readouterr().out.strip() == ""  # silent, no alert
+
+    conn = db.connect(tmp_path / "trends.db")
+    row = conn.execute("select status,error from run_log where job='collect:skip'").fetchone()
+    assert row["status"] == "skipped"
+    assert "not set" in row["error"]
+
+
 def test_collect_all_db_insert_error_marks_failed(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ca.config, "DB_PATH", str(tmp_path / "trends.db"))
     monkeypatch.setattr(ca, "COLLECTORS", {"a": (_collector("a"), 10)})

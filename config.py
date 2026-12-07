@@ -36,6 +36,7 @@ BUDGET_STEAM = int(os.environ.get("TS_BUDGET_STEAM", "60"))
 # app/review enrichment (≈3 requests/category ≈ 144 total, so 160 gives the
 # run headroom to finish 'ok' instead of 'partial'). ~27 req/hour cumulative.
 BUDGET_GPLAY = int(os.environ.get("TS_BUDGET_GPLAY", "160"))
+BUDGET_HN = int(os.environ.get("TS_BUDGET_HN", "30"))
 
 # How many top sellers to call SteamSpy appdetails for, to discover their tags.
 STEAM_TAG_TOP = int(os.environ.get("TS_STEAM_TAG_TOP", "15"))
@@ -43,10 +44,12 @@ STEAM_TAG_TOP = int(os.environ.get("TS_STEAM_TAG_TOP", "15"))
 # Comma-separated list of Google Play categories to chart-search. Empty means
 # "all" (the built-in taxonomy below).
 GPLAY_CATEGORIES = [c.strip() for c in os.environ.get("TS_GPLAY_CATEGORIES", "").split(",") if c.strip()]
-# How many results per category search → snapshot rows.
+# How many results per category search → chart snapshots.
 GPLAY_TOP_N = int(os.environ.get("TS_GPLAY_TOP_N", "10"))
-# How many low-star reviews to capture for an enriched app (complaint rows).
+# How many low-star reviews to capture per enriched app.
 GPLAY_REVIEW_COUNT = int(os.environ.get("TS_GPLAY_REVIEW_COUNT", "20"))
+# HN Algolia: hits per fetch (ask_hn and show_hn each).
+HN_HITS = int(os.environ.get("TS_HN_HITS", "30"))
 
 
 def gplay_category_list() -> list[str]:

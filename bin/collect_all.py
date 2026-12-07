@@ -1,10 +1,10 @@
-"""Phase 1 collection entry point.
+"""Collection entry point.
 
 Runs every collector, inserts its snapshots and complaints into the shared DB,
-and writes a run_log row per source. A source that fails mid-run does not stop
-the others. stdout is *silent on success/partial* so the no-agent cron stays
-quiet (watchdog pattern); a failed source prints to stdout so the cron delivers
-an alert line.
+and writes a run_log row per source. A source that fails or is skipped does not
+stop the others. stdout is *silent on ok/partial/skipped* so the no-agent cron
+stays quiet (watchdog pattern); a failed source prints to stdout so the cron
+delivers an alert line.
 """
 from __future__ import annotations
 
@@ -17,14 +17,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
 import db
-from collectors.base import CollectResult
+from collectors.base import CollectResult, SkipCollector
 from collectors.gplay import GPlayCollector
+from collectors.hn import HNCollector
+from collectors.reddit import RedditCollector
 from collectors.steam import SteamCollector
 
-# Phase 1 ships Steam + Google Play. Reddit is deferred (needs OAuth creds).
+# MVP: Steam + Google Play + HN (no credentials). Reddit is optional and skips
+# without credentials.
 COLLECTORS = {
     "steam": (SteamCollector, config.BUDGET_STEAM),
     "gplay": (GPlayCollector, config.BUDGET_GPLAY),
+    "hn": (HNCollector, config.BUDGET_HN),
+    "reddit": (RedditCollector, 0),
 }
 
 
@@ -52,6 +57,11 @@ def main() -> int:
         collector = cls()
         try:
             result = run_one(conn, name, collector, budget)
+        except SkipCollector as exc:  # no credentials / disabled by design
+            started = int(time.time())
+            db.log_run(conn, f"collect:{name}", started, int(time.time()),
+                       "skipped", 0, str(exc))
+            continue
         except Exception as exc:  # unhandled — treat as failed
             started = int(time.time())
             db.log_run(conn, f"collect:{name}", started, int(time.time()),
@@ -63,7 +73,7 @@ def main() -> int:
         if result.status == "failed":
             print(f"Trend Scout: collect:{name} failed: {result.error or 'unknown error'}")
             exit_code = 1
-        # 'ok' and 'partial' are silent (no Telegram spam every 6 hours).
+        # 'ok', 'partial' and 'skipped' are silent (no Telegram spam every 6 h).
     conn.close()
     return exit_code
 

@@ -69,6 +69,13 @@ class BudgetExceeded(RuntimeError):
     """Raised by BudgetGuard when the per-source request cap is hit."""
 
 
+class SkipCollector(Exception):
+    """Raised when a collector can't run by design — e.g. missing credentials.
+
+    collect_all(). catches this and logs a run_log row with status 'skipped'
+    (never 'failed'); the run does not alert."""
+
+
 class BudgetGuard:
     """Enforces a per-source request budget per run.
 
