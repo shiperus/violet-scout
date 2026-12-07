@@ -41,6 +41,26 @@ def _setup(monkeypatch, categories=("Productivity",)):
     return calls, hits
 
 
+def test_gplay_complaint_filter_drops_high_star(monkeypatch):
+    """The low-star filter is applied client-side now (filter_score_with is
+    vetoed by the API); a 4-5 star review must NOT become a complaint."""
+    calls, hits = _setup(monkeypatch)
+
+    def mix_reviews(appid, **kw):
+        return [
+            {"score": 1, "content": "Total disaster, keeps crashing."},
+            {"score": 5, "content": "Amazing app, love it!"},
+            {"score": 2, "content": "Boring and slow."},
+            {"score": 3, "content": "Okay but missing features."},
+        ], None
+    monkeypatch.setattr(gp, "reviews", mix_reviews)
+
+    res = GPlayCollector().collect(budget=None)
+    texts = [c.text for c in res.complaints]
+    assert "Amazing app, love it!" not in texts          # 5-star never a complaint
+    assert len([t for t in texts if t.startswith("Total disaster")]) == 1
+
+
 def test_gplay_charts_and_complaints(monkeypatch):
     calls, hits = _setup(monkeypatch)
     res = GPlayCollector().collect(budget=None)

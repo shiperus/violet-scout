@@ -147,12 +147,16 @@ class GPlayCollector(Collector):
             snapshots.append(Snapshot(self.name, appid, name, "app", category,
                                       "review_count", float(n_reviews), url, captured))
 
-        # Low-star complaints, capped per item.
+        # Low-star complaints, capped per item. google-play-scraper's
+        # `filter_score_with=[1,2,3]` returns empty in practice (vetoed server-side,
+        # verified live), so fetch the raw newest reviews and filter low-star here.
         try:
-            low, _ = reviews(appid, sort=Sort.NEWEST, count=config.GPLAY_REVIEW_COUNT,
-                             filter_score_with=[1, 2, 3], lang="en", country="us")
+            raw, _ = reviews(appid, sort=Sort.NEWEST,
+                             count=config.GPLAY_REVIEW_COUNT * 3,
+                             lang="en", country="us")
         except Exception:
             return
+        low = [r for r in raw if r.get("score") is not None and int(r["score"]) <= 3][:config.GPLAY_REVIEW_COUNT]
         for rev in low:
             text = (rev.get("content") or "").strip()
             if not text:
