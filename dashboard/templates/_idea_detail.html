@@ -1,52 +1,63 @@
 <div class="detail-card">
-  <div class="d-head">
-    <h2>{{ idea.title }}</h2>
-    <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
-    {% if idea.rank %}<span class="rank-badge">#{{ idea.rank }}</span>{% endif %}
-  </div>
-  <div class="meta">{{ idea.report_date }} · ~{{ idea.mvp_weeks }} wk to MVP</div>
-  <p class="pitch">{{ idea.pitch }}</p>
-
-  <div class="scores-detail">
-    <div class="score-box">
-      <span class="s-label">D · Demand</span>
-      <span class="num">{{ idea.score_demand|score_word('demand') }}</span>
-      {% if reasons['demand'] %}<span class="why">{{ reasons['demand'] }}</span>{% endif %}
-    </div>
-    <div class="score-box">
-      <span class="s-label">G · Gap</span>
-      <span class="num">{{ idea.score_gap|score_word('gap') }}</span>
-      {% if reasons['gap'] %}<span class="why">{{ reasons['gap'] }}</span>{% endif %}
-    </div>
-    <div class="score-box">
-      <span class="s-label">F · Feasibility</span>
-      <span class="num">{{ idea.score_feasibility|score_word('feasibility') }}</span>
-      {% if reasons['feasibility'] %}<span class="why">{{ reasons['feasibility'] }}</span>{% endif %}
-    </div>
+  <div class="detail-tabs">
+    <button class="on" data-tab="overview" onclick="tsShow('overview')">Overview</button>
+    <button data-tab="spec" onclick="tsShow('spec')"
+            hx-get="/ideas/{{ idea.id }}/spec" hx-target="#spec-body" hx-swap="innerHTML">Spec</button>
   </div>
 
-  <h3>Reference</h3>
-  <ul class="evidence">
-    {% for ref in idea.evidence|fromjson %}
-    <li>
-      {% if ref is category_ref %}
-      <a href="/trends" title="category/cluster signal">{{ ref }}</a>
-      {% else %}
-      <code>{{ ref }}</code>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  <div id="overview-body">
+    <div class="d-head">
+      <h2>{{ idea.title }}</h2>
+      <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
+      {% if idea.rank %}<span class="rank-badge">#{{ idea.rank }}</span>{% endif %}
+    </div>
+    <div class="meta">{{ idea.report_date }}{% if idea.mvp_weeks %} · ~{{ idea.mvp_weeks }} wk to MVP{% endif %}</div>
 
-  <div class="actions">
-    {% for s, color in [('liked','liked'), ('rejected','rejected'),
-                        ('building','building'), ('archived','archived')] %}
-    <button class="act {{ color }}" data-act="{{ s }}"
-      hx-post="/ideas/{{ idea.id }}/feedback"
-      hx-include="#idea-note-{{ idea.id }}"
-      hx-vals='{{ action_vals[s] }}'
-      hx-swap="none" hx-target="#idea-detail">{{ s|capitalize }}</button>
-    {% endfor %}
+    <p class="pitch">{{ idea.pitch }}</p>
+
+    <div class="scores-detail">
+      <div class="score-box">
+        <span class="s-label">D · Demand</span>
+        <span class="num">{{ idea.score_demand|score_word('demand') }}</span>
+        {% if reasons['demand'] %}<span class="why">{{ reasons['demand'] }}</span>{% endif %}
+      </div>
+      <div class="score-box">
+        <span class="s-label">G · Gap</span>
+        <span class="num">{{ idea.score_gap|score_word('gap') }}</span>
+        {% if reasons['gap'] %}<span class="why">{{ reasons['gap'] }}</span>{% endif %}
+      </div>
+      <div class="score-box">
+        <span class="s-label">F · Feasibility</span>
+        <span class="num">{{ idea.score_feasibility|score_word('feasibility') }}</span>
+        {% if reasons['feasibility'] %}<span class="why">{{ reasons['feasibility'] }}</span>{% endif %}
+      </div>
+    </div>
+
+    <h3>Reference</h3>
+    <ul class="evidence">
+      {% for ref in idea.evidence|fromjson %}
+      <li>{% if ref is category_ref %}<a href="/trends">{{ ref }}</a>{% else %}<code>{{ ref }}</code>{% endif %}</li>
+      {% endfor %}
+    </ul>
+
+    <div class="actions">
+      {% for st, label in [('liked','Like'),('rejected','Reject'),('building','Build'),('archived','Archive')] %}
+      <button class="act {{ st }}" data-act="{{ st }}"
+              hx-post="/ideas/{{ idea.id }}/feedback"
+              hx-vals='{{ action_vals[st] }}'
+              hx-include="#idea-note-{{ idea.id }}" hx-swap="none" hx-target="#idea-detail">{{ label }}</button>
+      {% endfor %}
+      <input id="idea-note-{{ idea.id }}" class="note" name="note" placeholder="note (optional)">
+      <p class="note-hint">Moving to <b>Building</b> auto-generates a spec (see Spec tab).</p>
+    </div>
   </div>
-  <input class="note" id="idea-note-{{ idea.id }}" name="note" placeholder="note (optional)">
+
+  <div id="spec-body" hidden><p class="empty">Loading…</p></div>
 </div>
+
+<script>
+function tsShow(tab) {
+  document.getElementById('overview-body').hidden = (tab !== 'overview');
+  document.getElementById('spec-body').hidden = (tab !== 'spec');
+}
+</script>

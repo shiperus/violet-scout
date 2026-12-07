@@ -113,6 +113,46 @@ def test_building_enqueues_single_doc_job(client):
     assert n == 1
 
 
+def test_spec_tab_read_and_regenerate(client):
+    c, iid, _ = client
+    conn = db.connect()
+    md = "# Title\n\n## Architecture\n\n```mermaid\nflowchart TD\n    A --> B\n```\n"
+    conn.execute("insert into idea_doc (idea_id, version, decisions, markdown, created_at) "
+                 "values (?, 1, '{}', ?, 1)", (iid, md))
+    conn.commit()
+    conn.close()
+
+    frag = c.get(f"/ideas/{iid}/spec").text
+    assert "Download" in frag and 'class="mermaid"' in frag
+
+    dl = c.get(f"/ideas/{iid}/spec/download?version=1")
+    assert dl.status_code == 200 and "## Architecture" in dl.text
+
+    api = c.get(f"/api/ideas/{iid}/spec").json()
+    assert api["spec"]["version"] == 1 and api["versions"] == [1]
+
+    r = c.post(f"/api/ideas/{iid}/spec/regenerate")
+    assert r.status_code == 200
+    conn = db.connect()
+    row = conn.execute("select kind,status from doc_job where idea_id=? and kind='regenerate'", (iid,)).fetchone()
+    conn.close()
+    assert row["status"] == "queued"
+
+    # list row shows the spec badge
+    assert "specbadge" in c.get("/ideas/list?status=new").text
+
+
+def test_spec_tab_shows_generating_when_job_running(client):
+    c, iid, _ = client
+    conn = db.connect()
+    conn.execute("insert into doc_job (idea_id, kind, status, requested_at) "
+                 "values (?, 'generate', 'running', 1)", (iid,))
+    conn.commit()
+    conn.close()
+    frag = c.get(f"/ideas/{iid}/spec").text
+    assert "Generating spec" in frag
+
+
 def test_ideas_direct_status_url(client):
     c, iid, _ = client
     # no idea is liked yet → ?status=liked shows an empty list

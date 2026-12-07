@@ -13,6 +13,7 @@
     <span class="score">G {{ idea.score_gap|score_word('gap') }}</span>
     <span class="score">F {{ idea.score_feasibility|score_word('feasibility') }}</span>
     <span class="mk">~{{ idea.mvp_weeks }} wk</span>
+    {% if idea.has_spec %}<span class="specbadge" title="spec ready">spec</span>{% endif %}
   </span>
 </div>
 {% else %}

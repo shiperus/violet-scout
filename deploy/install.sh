@@ -44,5 +44,6 @@ echo
 echo "==> cron (run once, if not already present):"
 echo "  hermes cron create \"0 */6 * * *\" \"trend-scout collect\" --no-agent --script trend-scout-collect.sh"
 echo "  hermes cron create \"0 9 * * 1\" \"Run the trend-scout skill weekly report\" --skill trend-scout"
+echo "  hermes cron create \"*/10 * * * *\" \"trend-scout spec dispatch\" --no-agent --script trend-scout-spec-dispatch.sh"
 echo
 echo "Dashboard: http://\${TS_DASHBOARD_HOST:-127.0.0.1}:\${TS_DASHBOARD_PORT:-8080}"

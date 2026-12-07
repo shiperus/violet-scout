@@ -4,7 +4,7 @@ import time
 
 import config
 import db
-from bin import spec_context, spec_ingest
+from bin import spec_context, spec_dispatch, spec_ingest
 
 
 def _seed(tmp_path, monkeypatch):
@@ -153,3 +153,24 @@ def test_spec_context_resolves_evidence(tmp_path, monkeypatch):
     assert "gplay-cat:PRODUCTIVITY" in ev and ev["gplay-cat:PRODUCTIVITY"]["kind"] == "rising_categories"
     assert ev["steam:100"]["kind"] == "rising_items"
     assert ctx["job"]["version"] == 1
+
+
+def test_e2e_dispatcher_to_done(tmp_path, monkeypatch):
+    """Full mocked-LLM run: dispatcher claims -> 'skill' writes files -> ingest -> done."""
+    _, jid = _seed(tmp_path, monkeypatch)
+    conn = db.connect()
+    conn.execute("update doc_job set status='queued', started_at=null where id=?", (jid,))
+    conn.commit()
+    conn.close()
+
+    def fake_hermes(cmd, timeout=None, check=False):
+        _write_files(tmp_path, jid, _markdown(), _decisions())  # the 'skill' writes the spec
+        assert spec_ingest.ingest(jid) == 0                    # then validates + stores it
+
+    monkeypatch.setattr(spec_dispatch.subprocess, "run", fake_hermes)
+    assert spec_dispatch.main() == 0
+
+    conn = db.connect()
+    assert conn.execute("select status from doc_job where id=?", (jid,)).fetchone()["status"] == "done"
+    assert conn.execute("select count(*) from idea_doc").fetchone()[0] == 1
+    conn.close()

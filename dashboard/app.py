@@ -7,6 +7,7 @@ The app writes ONLY to `feedback` and `idea.status`; everything else is read.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -14,10 +15,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+from markdown_it import MarkdownIt
 
 import db  # noqa: E402
 import config  # noqa: E402
@@ -28,6 +30,42 @@ def pct(v):
 
 app = FastAPI(title="Trend Scout", version="0.1.0")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
+
+# ---- Markdown rendering (spec tab) ----
+_MD = MarkdownIt("commonmark", {"html": True})
+_ORIG_FENCE = _MD.renderer.rules["fence"]
+
+
+def _fence(tokens, idx, options, env):
+    t = tokens[idx]
+    if t.info.strip() == "mermaid":
+        return f'<div class="mermaid">{t.content.strip()}</div>\n'
+    return _ORIG_FENCE(tokens, idx, options, env)
+
+
+_MD.renderer.rules["fence"] = _fence
+
+
+def render_md(text: str) -> str:
+    return _MD.render(text or "")
+
+
+def _spec_job(conn, idea_id: int):
+    return conn.execute(
+        "SELECT * FROM doc_job WHERE idea_id=? ORDER BY id DESC LIMIT 1", (idea_id,)).fetchone()
+
+
+def _spec_versions(conn, idea_id: int):
+    return conn.execute(
+        "SELECT version, created_at FROM idea_doc WHERE idea_id=? ORDER BY version", (idea_id,)).fetchall()
+
+
+def _spec_version(conn, idea_id: int, version: int = 0):
+    row = conn.execute(
+        "SELECT version, markdown FROM idea_doc WHERE idea_id=? "
+        "ORDER BY (version = ?) DESC, version DESC LIMIT 1", (idea_id, version)).fetchone()
+    return dict(row) if row else None
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["fromjson"] = json.loads
 templates.env.filters["pct"] = pct
@@ -79,7 +117,8 @@ templates.env.filters["score_word"] = score_word
 
 _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
-       i.score_reasons, r.report_date
+       i.score_reasons, r.report_date,
+       EXISTS(SELECT 1 FROM idea_doc d WHERE d.idea_id = i.id) AS has_spec
        FROM idea i JOIN report r ON r.id = i.report_id"""
 
 
@@ -174,6 +213,56 @@ def idea_detail(idea_id: int, request: Request, conn=Depends(get_conn),
         raise HTTPException(404, "idea not found")
     return templates.TemplateResponse(request, "_idea_detail.html",
                                       _detail_ctx(dict(r), list_status, domain, sort, week))
+
+
+@app.get("/ideas/{idea_id}/spec", response_class=HTMLResponse)
+def idea_spec(idea_id: int, request: Request, conn=Depends(get_conn), version: int = 0):
+    if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
+        raise HTTPException(404, "idea not found")
+    job = _spec_job(conn, idea_id)
+    versions = _spec_versions(conn, idea_id)
+    ver = _spec_version(conn, idea_id, version)
+    return templates.TemplateResponse(request, "_idea_spec.html", {
+        "idea_id": idea_id, "job": dict(job) if job else None,
+        "has_spec": bool(versions),
+        "versions": [v["version"] for v in versions],
+        "version": ver, "rendered": render_md(ver["markdown"]) if ver else "",
+        "page": "ideas"})
+
+
+@app.get("/ideas/{idea_id}/spec/download", response_class=PlainTextResponse)
+def spec_download(idea_id: int, conn=Depends(get_conn), version: int = 0):
+    row = _spec_version(conn, idea_id, version)
+    if not row:
+        raise HTTPException(404, "no spec yet")
+    title = conn.execute("SELECT title FROM idea WHERE id=?", (idea_id,)).fetchone()["title"]
+    name = re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-") or "idea"
+    return PlainTextResponse(
+        row["markdown"], media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="{name}-v{row["version"]}.md"'})
+
+
+@app.get("/api/ideas/{idea_id}/spec")
+def api_spec(idea_id: int, conn=Depends(get_conn), version: int = 0):
+    job = _spec_job(conn, idea_id)
+    versions = _spec_versions(conn, idea_id)
+    ver = _spec_version(conn, idea_id, version)
+    return {"job": dict(job) if job else None,
+            "versions": [v["version"] for v in versions],
+            "spec": None if not ver else {"version": ver["version"], "markdown": ver["markdown"]}}
+
+
+@app.get("/api/ideas/{idea_id}/spec/job")
+def api_spec_job(idea_id: int, conn=Depends(get_conn)):
+    job = _spec_job(conn, idea_id)
+    return {"job": dict(job) if job else None}
+
+
+@app.post("/api/ideas/{idea_id}/spec/regenerate", response_class=HTMLResponse)
+def spec_regenerate(idea_id: int, request: Request, conn=Depends(get_conn)):
+    db.enqueue_doc_job(conn, idea_id, "regenerate")  # no-op if one is queued/running
+    conn.commit()
+    return idea_spec(idea_id, request, conn)
 
 
 @app.get("/trends", response_class=HTMLResponse)
