@@ -1,0 +1,18 @@
+<div class="sb-block">
+  <h3>STATUS</h3>
+  {% for s in status_counts %}
+  <a href="/?status={{ s.status }}&domain={{ domain }}&sort={{ sort }}"
+     class="sb-row {{ 'active' if s.status == active_status }}">
+    {{ s.status }} <span class="count">{{ s.count }}</span>
+  </a>
+  {% endfor %}
+</div>
+<div class="sb-block">
+  <h3>WEEK</h3>
+  {% for w in week_counts %}
+  <a href="/?status={{ status }}&domain={{ domain }}&week={{ w.report_date }}"
+     class="sb-row {{ 'active' if w.report_date == active_week }}">
+    {{ w.report_date }} <span class="count">{{ w.n }}</span>
+  </a>
+  {% endfor %}
+</div>

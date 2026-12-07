@@ -1,16 +1,105 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Ideas board</h1>
-<div class="board">
-  {% for status in statuses %}
-  <section class="column" data-status="{{ status }}">
-    <h2>{{ status }} <span class="count">{{ columns[status]|length }}</span></h2>
-    {% for idea in columns[status] %}
-      {% include "_idea_card.html" %}
+<div class="ideas-app">
+  <aside id="idea-sidebar">
+    {% include "_idea_sidebar.html" %}
+  </aside>
+
+  <div class="ideas-mid">
+    <div class="filters">
+      <span class="chips">
+        <a href="/?status={{ status }}&domain=&sort={{ sort }}"
+           class="{{ 'on' if not domain }}">All</a>
+        <a href="/?status={{ status }}&domain=game&sort={{ sort }}"
+           class="{{ 'on' if domain == 'game' }}">Game</a>
+        <a href="/?status={{ status }}&domain=app&sort={{ sort }}"
+           class="{{ 'on' if domain == 'app' }}">App</a>
+      </span>
+      <span class="sort">Sort:
+        <select onchange="location='/?status={{ status }}&domain={{ domain }}&sort='+this.value">
+          <option value="rank" {{ 'selected' if sort == 'rank' }}>rank</option>
+          <option value="total" {{ 'selected' if sort == 'total' }}>total score</option>
+          <option value="newest" {{ 'selected' if sort == 'newest' }}>newest</option>
+        </select>
+      </span>
+      <span class="keys">keys: <a id="keys-help" href="#" onclick="return false">?</a></span>
+    </div>
+    <div id="keys-legend" class="keys-legend" hidden>
+      <code>j/k</code> next/prev · <code>l</code> like · <code>r</code> reject ·
+      <code>b</code> build · <code>a</code> archive · <code>n</code> note ·
+      <code>Esc</code> leave note
+    </div>
+    <div id="idea-list" data-status="{{ status }}" data-domain="{{ domain }}"
+         data-sort="{{ sort }}" data-week="{{ week }}">
+      {% include "_idea_list.html" %}
+    </div>
+  </div>
+
+  <div id="idea-detail">
+    {% if detail %}
+      {% include "_idea_detail.html" %}
     {% else %}
-      <p class="empty">no ideas</p>
-    {% endfor %}
-  </section>
-  {% endfor %}
+      <p class="empty">Select an idea from the list.</p>
+    {% endif %}
+  </div>
 </div>
+
+<script>
+(function () {
+  // row order from the rendered list
+  var rows = Array.prototype.slice.call(
+    document.querySelectorAll('#idea-list .row'));
+  var current = parseInt(
+    (new URLSearchParams(location.search)).get('id') || '0', 10);
+
+  function byId(id) {
+    return rows.find(function (r) { return parseInt(r.dataset.id, 10) === id; });
+  }
+  function loadDetail(id) {
+    if (!id) return;
+    var list = document.getElementById('idea-list');
+    var ctx = '?list_status=' + (list.dataset.status || '') +
+      '&domain=' + (list.dataset.domain || '') +
+      '&sort=' + (list.dataset.sort || '') +
+      '&week=' + (list.dataset.week || '');
+    var url = '/ideas/' + id + '/detail' + ctx;
+    htmx.ajax('GET', url, { target: '#idea-detail', swap: 'innerHTML' })
+      .then(function () { history.pushState({}, '', '/?id=' + id); });
+    rows.forEach(function (r) { r.classList.toggle('selected', parseInt(r.dataset.id, 10) === id); });
+  }
+  function move(delta) {
+    var idx = rows.findIndex(function (r) { return parseInt(r.dataset.id, 10) === current; });
+    if (idx === -1) idx = 0;
+    var next = Math.min(Math.max(idx + delta, 0), rows.length - 1);
+    if (rows[next]) { current = parseInt(rows[next].dataset.id, 10); loadDetail(current); }
+  }
+  var legend = document.getElementById('keys-legend');
+  function toggleLegend() { if (legend) legend.hidden = !legend.hidden; }
+  document.getElementById('keys-help').addEventListener('click', toggleLegend);
+  function act(status) {
+    if (!current) return;
+    var btn = document.querySelector('#idea-detail .actions button[data-act="' + status + '"]');
+    if (btn) { btn.click(); }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' ||
+                     e.target.tagName === 'SELECT')) {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    switch (e.key) {
+      case 'j': e.preventDefault(); move(1); break;
+      case 'k': e.preventDefault(); move(-1); break;
+      case 'l': act('liked'); break;
+      case 'r': act('rejected'); break;
+      case 'b': act('building'); break;
+      case 'a': act('archived'); break;
+      case 'n': e.preventDefault();
+        var n = document.querySelector('#idea-detail input[name=note]');
+        if (n) n.focus(); break;
+      case '?': toggleLegend(); break;
+    }
+  });
+})();
+</script>
 {% endblock %}

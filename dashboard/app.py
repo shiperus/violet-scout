@@ -51,19 +51,110 @@ def parse_ref(ref: str) -> tuple[str, str]:
     return source, item
 
 
+def is_category_ref(ref: str) -> bool:
+    """Category/cluster refs (demand evidence) vs plain chart-item refs."""
+    return "-cat:" in ref or "-tag:" in ref or "#" in ref
+
+
+templates.env.tests["category_ref"] = is_category_ref
+
+_IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
+       i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
+       i.score_reasons, r.report_date
+       FROM idea i JOIN report r ON r.id = i.report_id"""
+
+
+def _query_ideas(conn, status: str, domain: str, week: str, sort: str) -> list[dict]:
+    q = _IDEA_SELECT + " WHERE 1=1"
+    args: list[object] = []
+    if status and status != "all":
+        q += " AND i.status = ?"; args.append(status)
+    if domain:
+        q += " AND i.domain = ?"; args.append(domain)
+    if week:
+        q += " AND r.report_date = ?"; args.append(week)
+    if sort == "total":
+        q += " ORDER BY (i.score_demand+i.score_gap+i.score_feasibility) DESC, i.rank, i.id"
+    elif sort == "newest":
+        q += " ORDER BY r.report_date DESC, i.id DESC"
+    else:
+        q += " ORDER BY i.rank, i.id"
+    return [dict(r) for r in conn.execute(q, args).fetchall()]
+
+
+def _sidebar_counts(conn) -> tuple[list, list]:
+    status_counts = [dict(r) for r in conn.execute(
+        "SELECT status, COUNT(*) AS count FROM idea GROUP BY status ORDER BY status")]
+    week_counts = [dict(r) for r in conn.execute(
+        "SELECT r.report_date, COUNT(i.id) AS n FROM idea i "
+        "JOIN report r ON r.id = i.report_id "
+        "GROUP BY r.report_date ORDER BY r.report_date DESC")]
+    return status_counts, week_counts
+
+
+def _reasons(idea: dict) -> dict:
+    raw = idea.get("score_reasons")
+    try:
+        parsed = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        parsed = {}
+    return {k: parsed.get(k) or "" for k in ("demand", "gap", "feasibility")}
+
+
+def _detail_ctx(idea: dict, list_status: str, domain: str, sort: str, week: str = "") -> dict:
+    action_vals = {s: json.dumps(
+        {"status": s, "list_status": list_status, "domain": domain, "sort": sort, "week": week})
+        for s in VALID_STATUS}
+    return {"idea": idea, "reasons": _reasons(idea), "action_vals": action_vals}
+
+
 # ------------------------------------------------------------------ pages --
 @app.get("/", response_class=HTMLResponse)
-def ideas_board(request: Request, conn=Depends(get_conn)):
-    rows = conn.execute(
-        """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.status,
-                  i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks,
-                  r.report_date
-           FROM idea i JOIN report r ON r.id = i.report_id
-           ORDER BY r.report_date DESC, i.id DESC""").fetchall()
-    columns = {s: [dict(r) for r in rows if r["status"] == s] for s in VALID_STATUS}
+def ideas_board(request: Request, conn=Depends(get_conn),
+                status: str = "new", domain: str = "", week: str = "",
+                sort: str = "rank", id: str = "0"):
+    status = status or "new"
+    ideas = _query_ideas(conn, status, domain, week, sort)
+    selected_id = int(id) if id.isdigit() else 0
+    if selected_id == 0 and ideas:
+        selected_id = ideas[0]["id"]
+    detail = next((i for i in ideas if i["id"] == selected_id), None)
+    if detail is None and ideas:
+        detail = ideas[0]
+    status_counts, week_counts = _sidebar_counts(conn)
+    dctx = _detail_ctx(detail, status, domain, sort) if detail else None
     return templates.TemplateResponse(request, "ideas.html", {
-        "columns": columns, "statuses": sorted(VALID_STATUS),
+        "ideas": ideas, "selected_id": detail["id"] if detail else None,
+        "detail": dctx and dctx["idea"] or None,
+        "idea": dctx and dctx["idea"] or None,
+        "reasons": dctx and dctx["reasons"] or None,
+        "action_vals": dctx and dctx["action_vals"] or None,
+        "status": status, "domain": domain, "week": week, "sort": sort,
+        "status_counts": status_counts, "week_counts": week_counts,
+        "active_status": status, "active_week": week,
         "page": "ideas"})
+
+
+@app.get("/ideas/list", response_class=HTMLResponse)
+def ideas_list(request: Request, conn=Depends(get_conn),
+               status: str = "new", domain: str = "", week: str = "",
+               sort: str = "rank"):
+    ideas = _query_ideas(conn, status or "new", domain, week, sort)
+    selected_id = ideas[0]["id"] if ideas else None
+    return templates.TemplateResponse(request, "_idea_list.html", {
+        "ideas": ideas, "selected_id": selected_id,
+        "status": status, "domain": domain, "sort": sort, "week": week})
+
+
+@app.get("/ideas/{idea_id}/detail", response_class=HTMLResponse)
+def idea_detail(idea_id: int, request: Request, conn=Depends(get_conn),
+                list_status: str = "new", domain: str = "", sort: str = "rank",
+                week: str = ""):
+    r = conn.execute(_IDEA_SELECT + " WHERE i.id = ?", (idea_id,)).fetchone()
+    if not r:
+        raise HTTPException(404, "idea not found")
+    return templates.TemplateResponse(request, "_idea_detail.html",
+                                      _detail_ctx(dict(r), list_status, domain, sort, week))
 
 
 @app.get("/trends", response_class=HTMLResponse)
@@ -177,20 +268,17 @@ def api_report(date: str, conn=Depends(get_conn)):
 
 
 @app.get("/api/ideas")
-def api_ideas(status: str = "", domain: str = "", conn=Depends(get_conn)):
-    q = "SELECT i.*, r.report_date FROM idea i JOIN report r ON r.id = i.report_id WHERE 1=1"
-    args = []
-    if status:
-        if status not in VALID_STATUS:
-            raise HTTPException(400, f"bad status {status}")
-        q += " AND i.status = ?"
-        args.append(status)
-    if domain:
-        q += " AND i.domain = ?"
-        args.append(domain)
-    q += " ORDER BY r.report_date DESC, i.id DESC"
-    rows = conn.execute(q, args).fetchall()
-    return {"ideas": [dict(r) for r in rows]}
+def api_ideas(status: str = "", domain: str = "", week: str = "", sort: str = "rank",
+              conn=Depends(get_conn)):
+    if status and status not in VALID_STATUS and status != "all":
+        raise HTTPException(400, f"bad status {status}")
+    return {"ideas": _query_ideas(conn, status, domain, week, sort)}
+
+
+@app.get("/api/ideas/counts")
+def api_idea_counts(conn=Depends(get_conn)):
+    status_counts, week_counts = _sidebar_counts(conn)
+    return {"statuses": status_counts, "weeks": week_counts}
 
 
 class FeedbackBody(BaseModel):
@@ -213,29 +301,53 @@ def post_feedback(idea_id: int, body: FeedbackBody, conn=Depends(get_conn)):
     return {"ok": True, "idea_id": idea_id, "status": body.status}
 
 
-# HTMX fragment: same write, returns the updated card
+# HTMX: write feedback, then return three out-of-band fragments (list, detail,
+# sidebar) so the view updates in place and the next idea is auto-selected.
 @app.post("/ideas/{idea_id}/feedback", response_class=HTMLResponse)
 async def html_feedback(idea_id: int, request: Request):
     form = await request.form()
-    status = form.get("status")
-    note = form.get("note")
+    status = str(form.get("status") or "")
+    note = str(form.get("note") or "")
+    list_status = str(form.get("list_status") or "new")
+    domain = str(form.get("domain") or "")
+    sort = str(form.get("sort") or "rank")
+    week = str(form.get("week") or "")
     if not status or status not in VALID_STATUS:
         raise HTTPException(400, f"bad status {status}")
+
     conn = db.connect()  # own connection: async handlers run on the event-loop thread
     try:
-        idea = conn.execute("SELECT * FROM idea WHERE id = ?", (idea_id,)).fetchone()
+        idea = conn.execute("SELECT id FROM idea WHERE id = ?", (idea_id,)).fetchone()
         if not idea:
             raise HTTPException(404, "idea not found")
         conn.execute(
             "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,?,?,?)",
-            (idea_id, status, note, int(__import__("time").time())))
+            (idea_id, status, note, int(time.time())))
         conn.execute("UPDATE idea SET status = ? WHERE id = ?", (status, idea_id))
         conn.commit()
-        card = dict(idea, status=status)
+
+        env = templates.env
+        ideas = _query_ideas(conn, list_status, domain, week, sort)
+        next_idea = ideas[0] if ideas else None
+        list_html = env.get_template("_idea_list.html").render(
+            ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
+            status=list_status, domain=domain, sort=sort, week=week)
+        detail_html = (env.get_template("_idea_detail.html").render(
+            _detail_ctx(next_idea, list_status, domain, sort, week))
+            if next_idea else '<p class="empty">Select an idea.</p>')
+        status_counts, week_counts = _sidebar_counts(conn)
+        sidebar_html = env.get_template("_idea_sidebar.html").render(
+            status_counts=status_counts, week_counts=week_counts,
+            active_status=list_status, active_week=week, domain=domain, sort=sort,
+            status=list_status)
     finally:
         conn.close()
-    return templates.TemplateResponse(request, "_idea_card.html", {
-        "idea": card, "statuses": sorted(VALID_STATUS)})
+
+    resp = (
+        f'<div id="idea-list" hx-swap-oob="true">{list_html}</div>'
+        f'<div id="idea-detail" hx-swap-oob="true">{detail_html}</div>'
+        f'<div id="idea-sidebar" hx-swap-oob="true">{sidebar_html}</div>')
+    return HTMLResponse(resp)
 
 
 @app.get("/api/trends/series")

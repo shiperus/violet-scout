@@ -1,0 +1,19 @@
+{% for idea in ideas %}
+<div class="row {{ 'selected' if idea.id == selected_id }}"
+     data-id="{{ idea.id }}"
+     hx-get="/ideas/{{ idea.id }}/detail?list_status={{ status }}&domain={{ domain }}&sort={{ sort }}&week={{ week }}"
+     hx-target="#idea-detail" hx-swap="innerHTML"
+     hx-push-url="/?id={{ idea.id }}" hx-trigger="click">
+  <span class="rk" {% if idea.rank %}data-rank="{{ idea.rank }}"{% endif %}>{{ idea.rank or '' }}</span>
+  <span class="title">{{ idea.title }}</span>
+  <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
+  <span class="scores">
+    <span class="score">D{{ idea.score_demand }}</span>
+    <span class="score">G{{ idea.score_gap }}</span>
+    <span class="score">F{{ idea.score_feasibility }}</span>
+  </span>
+  <span class="meta">{{ idea.report_date }} · ~{{ idea.mvp_weeks }} wk</span>
+</div>
+{% else %}
+<p class="empty">No ideas in this view.</p>
+{% endfor %}

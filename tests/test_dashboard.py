@@ -35,10 +35,11 @@ def client(tmp_path, monkeypatch):
         "values ('2026-12-07', 'summary text', '{}', 'test-model', ?)", (now,))
     rid = cur.lastrowid
     cur = conn.execute(
-        "insert into idea (report_id, title, domain, pitch, evidence, "
-        "score_demand, score_gap, score_feasibility, mvp_weeks, status) "
-        "values (?, 'Cozy Harvest', 'game', 'pitch text', '[\"steam:100\"]', 4, 3, 5, 3, 'new')",
-        (rid,))
+            "insert into idea (report_id, title, domain, pitch, evidence, rank, "
+            "score_demand, score_gap, score_feasibility, score_reasons, mvp_weeks, status) "
+            "values (?, 'Cozy Harvest', 'game', 'pitch text', ?, 1, 4, 3, 5, ?, 3, 'new')",
+            (rid, '["steam:100"]',
+             '{"demand":"d-reason","gap":"g-reason","feasibility":"f-reason"}'))
     iid = cur.lastrowid
     db.log_run(conn, "collect:steam", now - 100, now, "ok", 12)
     db.log_run(conn, "scout:weekly", now - 200, now - 150, "ok", 11)
@@ -80,13 +81,44 @@ def test_api_ideas_and_feedback_json(client):
 
 def test_feedback_htmx_form(client):
     c, iid, _ = client
-    r = c.post(f"/ideas/{iid}/feedback", data={"status": "building", "note": "started"})
+    r = c.post(f"/ideas/{iid}/feedback",
+               data={"status": "building", "note": "started", "list_status": "new"})
     assert r.status_code == 200
-    assert 'id="card-' in r.text
+    # response is three out-of-band fragments (list + detail + sidebar)
+    assert r.text.count("hx-swap-oob=") == 3
+    assert 'id="idea-list"' in r.text and 'id="idea-sidebar"' in r.text
     conn = db.connect()
     assert conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"] == "building"
     assert conn.execute("select note from feedback").fetchone()["note"] == "started"
     conn.close()
+
+
+def test_ideas_direct_status_url(client):
+    c, iid, _ = client
+    # no idea is liked yet → ?status=liked shows an empty list
+    assert "No ideas in this view." in c.get("/?status=liked").text
+    # move the idea to liked
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "liked"}).status_code == 200
+    # acceptance: /?status=liked opens directly to the liked list
+    liked = c.get("/?status=liked").text
+    assert "Cozy Harvest" in liked
+    assert "No ideas in this view." in c.get("/?status=new").text
+
+
+def test_ideas_list_partial_and_counts(client):
+    c, _, _ = client
+    html = c.get("/ideas/list?status=new").text
+    assert 'data-id="' in html and "Cozy Harvest" in html
+    counts = c.get("/api/ideas/counts").json()
+    assert counts["statuses"] == [{"status": "new", "count": 1}]
+
+
+def test_idea_detail_partial(client):
+    c, iid, _ = client
+    html = c.get(f"/ideas/{iid}/detail").text
+    assert "Cozy Harvest" in html
+    assert "d-reason" in html  # score_reasons rendered
+    assert 'data-act="liked"' in html  # action buttons present
 
 
 def test_trends_series(client):
