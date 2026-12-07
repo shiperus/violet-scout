@@ -25,8 +25,8 @@
       <span class="keys">keys: <a id="keys-help" href="#" onclick="return false">?</a></span>
     </div>
     <div id="keys-legend" class="keys-legend" hidden>
-      <code>j/k</code> next/prev · <code>l</code> like · <code>r</code> reject ·
-      <code>b</code> build · <code>a</code> archive · <code>n</code> note ·
+      <code>j/k</code> next/prev · <code>Shift+l</code> like · <code>Shift+r</code> reject ·
+      <code>Shift+b</code> build · <code>Shift+a</code> archive · <code>n</code> note ·
       <code>Esc</code> leave note
     </div>
     <div id="idea-list" data-status="{{ status }}" data-domain="{{ domain }}"
@@ -76,6 +76,12 @@
   var legend = document.getElementById('keys-legend');
   function toggleLegend() { if (legend) legend.hidden = !legend.hidden; }
   document.getElementById('keys-help').addEventListener('click', toggleLegend);
+  // Keep the JS selection in sync when a row is clicked (row clicks only ever
+  // load the detail — they never mutate status).
+  document.getElementById('idea-list').addEventListener('click', function (e) {
+    var row = e.target.closest('.row');
+    if (row) current = parseInt(row.dataset.id, 10);
+  });
   function act(status) {
     if (!current) return;
     var btn = document.querySelector('#idea-detail .actions button[data-act="' + status + '"]');
@@ -90,10 +96,12 @@
     switch (e.key) {
       case 'j': e.preventDefault(); move(1); break;
       case 'k': e.preventDefault(); move(-1); break;
-      case 'l': act('liked'); break;
-      case 'r': act('rejected'); break;
-      case 'b': act('building'); break;
-      case 'a': act('archived'); break;
+      // Destructive actions require Shift so a stray 'r'/'l'/'b'/'a' can never
+      // silently rate an idea while the user is only reading/clicking.
+      case 'l': if (e.shiftKey) act('liked'); break;
+      case 'r': if (e.shiftKey) act('rejected'); break;
+      case 'b': if (e.shiftKey) act('building'); break;
+      case 'a': if (e.shiftKey) act('archived'); break;
       case 'n': e.preventDefault();
         var n = document.querySelector('#idea-detail input[name=note]');
         if (n) n.focus(); break;
