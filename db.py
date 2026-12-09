@@ -177,6 +177,27 @@ def create_idea(conn: sqlite3.Connection, title: str, domain: str, pitch: str,
     return idea_id
 
 
+def update_idea(conn: sqlite3.Connection, idea_id: int, *, title: str, domain: str,
+                pitch: str, evidence: list[str] | None = None,
+                mvp_weeks: int | None = None,
+                score_demand: int | None = None, score_gap: int | None = None,
+                score_feasibility: int | None = None) -> None:
+    """Update a *manual* (user-authored) idea's editable fields + optional
+    scores. Raises ValueError if the idea isn't found or isn't manual (LLM
+    ideas are locked — their fields are derived from the weekly report)."""
+    row = conn.execute(
+        "SELECT id FROM idea WHERE id=? AND source='manual'", (idea_id,)).fetchone()
+    if not row:
+        raise ValueError("only manual ideas are editable")
+    conn.execute(
+        """UPDATE idea SET title=?, domain=?, pitch=?, evidence=?,
+            mvp_weeks=?, score_demand=?, score_gap=?, score_feasibility=?
+           WHERE id=?""",
+        (title, domain, pitch, json.dumps(evidence or []), mvp_weeks,
+         score_demand, score_gap, score_feasibility, idea_id))
+    conn.commit()
+
+
 def ensure_db(db_path: str | Path | None = None) -> sqlite3.Connection:
     """Open (creating if needed), initialize the base schema, and apply any
     pending migrations. Convenience for entry points and tests."""

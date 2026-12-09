@@ -97,3 +97,38 @@ def test_create_idea_requires_a_report(tmp_path):
     conn = db.ensure_db(tmp_path / "t.db")  # no reports seeded
     with pytest.raises(RuntimeError):
         db.create_idea(conn, "orphan", "app", "nope")
+
+def test_update_idea_mutates_manual_idea_incl_scores(tmp_path):
+    import db
+    conn = db.ensure_db(tmp_path / "t.db")
+    conn.execute("insert into report (report_date, summary_md, raw_json, created_at) "
+                 "values ('2026-12-08', 's', '{}', 1)")
+    conn.commit()
+    idea_id = db.create_idea(conn, "Before", "game", "old pitch", ["steam:1"])
+    db.update_idea(conn, idea_id, title="After", domain="app", pitch="new pitch",
+                   evidence=["gplay:com.x"], mvp_weeks=9,
+                   score_demand=4, score_gap=2, score_feasibility=5)
+    row = conn.execute(
+        "select title, domain, pitch, evidence, mvp_weeks, "
+        "score_demand, score_gap, score_feasibility from idea where id=?",
+        (idea_id,)).fetchone()
+    assert row["title"] == "After" and row["domain"] == "app"
+    assert row["evidence"] == '["gplay:com.x"]' and row["mvp_weeks"] == 9
+    assert (row["score_demand"], row["score_gap"], row["score_feasibility"]) == (4, 2, 5)
+
+
+def test_update_idea_rejects_llm_or_missing(tmp_path):
+    import pytest
+    import db
+    conn = db.ensure_db(tmp_path / "t.db")
+    conn.execute("insert into report (report_date, summary_md, raw_json, created_at) "
+                 "values ('2026-12-08', 's', '{}', 1)")
+    rid = conn.execute("select id from report").fetchone()["id"]
+    conn.execute("insert into idea (report_id, title, domain, pitch, evidence, status, source) "
+                 "values (?, 'LLM idea', 'game', 'p', '[]', 'new', 'llm')", (rid,))
+    conn.commit()
+    llm_id = conn.execute("select id from idea").fetchone()["id"]
+    with pytest.raises(ValueError):
+        db.update_idea(conn, llm_id, title="nope", domain="game", pitch="p")
+    with pytest.raises(ValueError):
+        db.update_idea(conn, 9999, title="x", domain="game", pitch="p")

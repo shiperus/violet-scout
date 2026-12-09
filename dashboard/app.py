@@ -572,9 +572,54 @@ def create_manual_idea(body: NewIdeaBody, conn=Depends(get_conn)):
     return {"ok": True, "idea_id": idea_id, "source": "manual"}
 
 
+class UpdateIdeaBody(BaseModel):
+    title: str
+    domain: str
+    pitch: str
+    evidence: str = "[]"
+    mvp_weeks: int | None = None
+    score_demand: int | None = None
+    score_gap: int | None = None
+    score_feasibility: int | None = None
+
+
+@app.put("/api/ideas/{idea_id}")
+def update_manual_idea(idea_id: int, body: UpdateIdeaBody, conn=Depends(get_conn)):
+    """Edit a *manual* idea (source='manual' only). LLM ideas are locked — their
+    fields/scores derive from the weekly report and must stay consistent with it."""
+    title, pitch, parsed_evidence, mvp_weeks, s_d, s_g, s_f = _validate_idea_fields(
+        title=body.title, domain=body.domain, pitch=body.pitch, evidence=body.evidence,
+        mvp_weeks=body.mvp_weeks, score_demand=body.score_demand,
+        score_gap=body.score_gap, score_feasibility=body.score_feasibility)
+    try:
+        db.update_idea(conn, idea_id, title=title, domain=body.domain, pitch=pitch,
+                       evidence=parsed_evidence, mvp_weeks=mvp_weeks,
+                       score_demand=s_d, score_gap=s_g, score_feasibility=s_f)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "idea_id": idea_id, "source": "manual"}
+
+
 def _create_manual_idea(conn, *, title: str, domain: str, pitch: str,
                         evidence: str = "[]", mvp_weeks: int | None = None) -> int:
     """Shared validation + insert for the JSON API and the HTML form."""
+    title, pitch, parsed_evidence, mvp_weeks, *_ = _validate_idea_fields(
+        title=title, domain=domain, pitch=pitch, evidence=evidence, mvp_weeks=mvp_weeks)
+    try:
+        return db.create_idea(conn, title, domain, pitch,
+                              evidence=parsed_evidence, mvp_weeks=mvp_weeks)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))  # no report yet
+
+
+def _validate_idea_fields(*, title: str, domain: str, pitch: str,
+                          evidence: str = "[]", mvp_weeks: int | None = None,
+                          score_demand: int | None = None,
+                          score_gap: int | None = None,
+                          score_feasibility: int | None = None):
+    """Shared title/domain/pitch/evidence/mvp/score validation. Returns the
+    normalized values: (title, pitch, parsed_evidence, mvp_weeks,
+    score_demand, score_gap, score_feasibility)."""
     title = (title or "").strip()
     pitch = (pitch or "").strip()
     if not title:
@@ -588,11 +633,11 @@ def _create_manual_idea(conn, *, title: str, domain: str, pitch: str,
         raise HTTPException(400, "evidence must be a JSON array")
     if mvp_weeks is not None and (mvp_weeks < 0 or mvp_weeks > 260):
         raise HTTPException(400, "mvp_weeks must be 0-260")
-    try:
-        return db.create_idea(conn, title, domain, pitch,
-                              evidence=parsed_evidence, mvp_weeks=mvp_weeks)
-    except RuntimeError as exc:
-        raise HTTPException(409, str(exc))  # no report yet
+    for name, val in (("demand", score_demand), ("gap", score_gap),
+                      ("feasibility", score_feasibility)):
+        if val is not None and val not in (1, 2, 3, 4, 5):
+            raise HTTPException(400, f"score_{name} must be 1-5")
+    return title, pitch, parsed_evidence, mvp_weeks, score_demand, score_gap, score_feasibility
 
 
 # HTMX: submit a manual idea, then return out-of-band fragments (list, detail,
@@ -625,6 +670,72 @@ async def new_idea_form(request: Request):
         env = templates.env
         ideas = _query_ideas(conn, list_status, domain, week, sort, source)
         # select the just-created idea (or the first if filtering excludes it)
+        next_idea = next((i for i in ideas if i["id"] == idea_id), ideas[0] if ideas else None)
+        list_html = env.get_template("_idea_list.html").render(
+            ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
+            status=list_status, domain=domain, sort=sort, week=week)
+        detail_html = (env.get_template("_idea_detail.html").render(
+            _detail_ctx(next_idea, list_status, domain, sort, week))
+            if next_idea else '<p class="empty">Select an idea.</p>')
+        status_counts, week_counts = _sidebar_counts(conn)
+        sidebar_html = env.get_template("_idea_sidebar.html").render(
+            status_counts=status_counts, week_counts=week_counts,
+            active_status=list_status, active_week=week, domain=domain, sort=sort,
+            status=list_status)
+    finally:
+        conn.close()
+
+    resp = (
+        f'<div id="idea-list" hx-swap-oob="true">{list_html}</div>'
+        f'<div id="idea-detail" hx-swap-oob="true">{detail_html}</div>'
+        f'<div id="idea-sidebar" hx-swap-oob="true">{sidebar_html}</div>')
+    return HTMLResponse(resp)
+
+
+# HTMX: edit a manual idea (manual-only), then refresh list + detail + sidebar.
+@app.post("/ideas/{idea_id}/edit", response_class=HTMLResponse)
+async def edit_idea_form(idea_id: int, request: Request):
+    form = await request.form()
+    list_status = str(form.get("list_status") or "new")
+    domain = str(form.get("domain") or "")
+    sort = str(form.get("sort") or "rank")
+    week = str(form.get("week") or "")
+    source = str(form.get("source") or "")
+
+    conn = db.connect()  # own connection: async handlers run on the event-loop thread
+    try:
+        _mvp_raw = form.get("mvp_weeks")
+        _mvp_weeks = None
+        if isinstance(_mvp_raw, str) and _mvp_raw.strip():
+            try:
+                _mvp_weeks = int(_mvp_raw)
+            except ValueError:
+                _mvp_weeks = None
+        def _s(name):
+            v = form.get(name)
+            if isinstance(v, str) and v.strip():
+                try:
+                    return int(v)
+                except ValueError:
+                    return None
+            return None
+        try:
+            _evidence = json.loads(str(form.get("evidence") or "[]"))
+            if not isinstance(_evidence, list):
+                raise HTTPException(400, "evidence must be a JSON array")
+            db.update_idea(
+                conn, idea_id, title=str(form.get("title") or ""),
+                domain=str(form.get("domain") or ""),
+                pitch=str(form.get("pitch") or ""),
+                evidence=_evidence,
+                mvp_weeks=_mvp_weeks,
+                score_demand=_s("score_demand"), score_gap=_s("score_gap"),
+                score_feasibility=_s("score_feasibility"))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+        env = templates.env
+        ideas = _query_ideas(conn, list_status, domain, week, sort, source)
         next_idea = next((i for i in ideas if i["id"] == idea_id), ideas[0] if ideas else None)
         list_html = env.get_template("_idea_list.html").render(
             ideas=ideas, selected_id=next_idea["id"] if next_idea else None,

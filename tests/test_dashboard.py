@@ -377,3 +377,71 @@ def test_trends_page_shows_sample_ref(client):
     # bound method repr in place of the count
     assert "items of dict" not in html
     assert "<td>1</td>" in html  # n_items count cell is a number (one seeded item)
+
+def test_update_manual_idea_endpoint(client):
+    c, _, _ = client
+    r = c.post("/api/ideas", json={"title": "Editable", "domain": "game",
+                                   "pitch": "orig", "evidence": '["steam:1"]'})
+    iid = r.json()["idea_id"]
+    conn = db.connect()
+    rid = conn.execute("select report_id from idea where id=?", (iid,)).fetchone()["report_id"]
+    conn.close()
+
+    up = c.put(f"/api/ideas/{iid}", json={"title": "Edited", "domain": "app",
+                                         "pitch": "changed", "evidence": '["gplay:com.x"]',
+                                         "mvp_weeks": 4, "score_demand": 5,
+                                         "score_gap": 2, "score_feasibility": 3})
+    assert up.status_code == 200 and up.json()["source"] == "manual"
+    conn = db.connect()
+    row = conn.execute(
+        "select title, domain, pitch, evidence, mvp_weeks, score_demand, "
+        "score_gap, score_feasibility from idea where id=?", (iid,)).fetchone()
+    conn.close()
+    assert row["title"] == "Edited" and row["domain"] == "app" and row["pitch"] == "changed"
+    assert row["evidence"] == '["gplay:com.x"]' and row["mvp_weeks"] == 4
+    assert (row["score_demand"], row["score_gap"], row["score_feasibility"]) == (5, 2, 3)
+
+
+def test_update_manual_idea_rejects_llm_and_bad_input(client):
+    c, iid, _ = client  # iid is the LLM-seeded 'Cozy Harvest'
+    # LLM idea is locked
+    assert c.put(f"/api/ideas/{iid}", json={"title": "x", "domain": "game",
+                                            "pitch": "p"}).status_code == 400
+    # create a manual one to test validation
+    r = c.post("/api/ideas", json={"title": "M", "domain": "game", "pitch": "p"})
+    mid = r.json()["idea_id"]
+    assert c.put(f"/api/ideas/{mid}", json={"title": "", "domain": "game",
+                                            "pitch": "p"}).status_code == 400
+    assert c.put(f"/api/ideas/{mid}", json={"title": "M", "domain": "console",
+                                            "pitch": "p"}).status_code == 400
+    assert c.put(f"/api/ideas/{mid}", json={"title": "M", "domain": "game",
+                                            "pitch": "p", "score_demand": 9}).status_code == 400
+
+
+def test_edit_idea_form_htmx(client):
+    c, _, _ = client
+    r = c.post("/api/ideas", json={"title": "FormEdit", "domain": "game",
+                                   "pitch": "p", "mvp_weeks": 2})
+    iid = r.json()["idea_id"]
+    resp = c.post(f"/ideas/{iid}/edit", data={
+        "title": "FormEdited", "domain": "app", "pitch": "q",
+        "evidence": '["hn:1"]', "mvp_weeks": "7",
+        "score_demand": "3", "score_gap": "4", "score_feasibility": "2",
+        "list_status": "new", "sort": "rank", "week": "", "source": ""})
+    assert resp.status_code == 200
+    assert 'id="idea-detail" hx-swap-oob="true"' in resp.text
+    assert "FormEdited" in resp.text
+    conn = db.connect()
+    row = conn.execute(
+        "select title, domain, evidence, mvp_weeks, score_demand, score_gap, "
+        "score_feasibility from idea where id=?", (iid,)).fetchone()
+    conn.close()
+    assert row["title"] == "FormEdited" and row["domain"] == "app"
+    assert row["evidence"] == '["hn:1"]' and row["mvp_weeks"] == 7
+    assert (row["score_demand"], row["score_gap"], row["score_feasibility"]) == (3, 4, 2)
+
+
+def test_edit_idea_form_rejects_llm(client):
+    c, iid, _ = client  # iid is LLM-seeded 'Cozy Harvest'
+    assert c.post(f"/ideas/{iid}/edit", data={"title": "x", "domain": "game",
+                                              "pitch": "p"}).status_code == 400
