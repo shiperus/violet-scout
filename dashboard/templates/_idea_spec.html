@@ -16,6 +16,14 @@
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/download?version={{ version.version }}">Download .md</a>
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/doc?version={{ version.version }}"
        target="_blank" rel="noopener">View doc</a>
+    {% if status == 'building' %}
+    <form class="spec-upload" hx-post="/api/ideas/{{ idea_id }}/spec/upload"
+          hx-target="#spec-body" hx-swap="innerHTML" hx-encoding="multipart/form-data"
+          enctype="multipart/form-data">
+      <label class="act-link">Upload .md<input type="file" name="md"
+          accept=".md,.markdown,.txt" required onchange="this.form.requestSubmit()"></label>
+    </form>
+    {% endif %}
   </div>
   <p class="doc-hint">Open the doc as a full page, or download the Markdown source.</p>
 </div>
@@ -38,6 +46,12 @@ function specLoadVer(v) {
   {% if status == 'building' %}
   <button hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
           hx-target="#spec-body" hx-swap="innerHTML">Generate</button>
+  <form class="spec-upload" hx-post="/api/ideas/{{ idea_id }}/spec/upload"
+        hx-target="#spec-body" hx-swap="innerHTML" hx-encoding="multipart/form-data"
+        enctype="multipart/form-data">
+    <label class="act-link">Upload .md<input type="file" name="md"
+        accept=".md,.markdown,.txt" required onchange="this.form.requestSubmit()"></label>
+  </form>
   {% endif %}
 </div>
 {% endif %}

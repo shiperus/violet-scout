@@ -152,6 +152,10 @@ canvas.spark { display: block; }
 .spec-toolbar .act-link { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; color: var(--accent); text-decoration: none; }
 .spec-toolbar .btn-primary { padding: 6px 16px; border-radius: 6px; background: var(--accent);
   color: #0c121c; font-weight: 600; text-decoration: none; display: inline-block; }
+.spec-upload { display: inline-flex; }
+.spec-upload .act-link { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--accent); text-decoration: none; cursor: pointer; font-size: 13px; }
+.spec-upload input[type=file] { display: none; }
 .spec-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
 .doc-hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
 .spec-toolbar .back-overview { border: none; color: var(--accent); background: none; }

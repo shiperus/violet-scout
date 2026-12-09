@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -361,6 +361,66 @@ def spec_regenerate(idea_id: int, request: Request, conn=Depends(get_conn)):
         raise HTTPException(400, "idea must be in Building status to generate a spec")
     db.enqueue_doc_job(conn, idea_id, "regenerate")  # no-op if one is queued/running
     conn.commit()
+    return idea_spec(idea_id, request, conn)
+
+
+@app.post("/api/ideas/{idea_id}/spec/upload", response_class=HTMLResponse)
+async def spec_upload(idea_id: int, request: Request, conn=Depends(get_conn),
+                      md: UploadFile = File(...)):
+    """Accept a user-supplied Markdown spec and store it as the next version.
+
+    Bypasses the LLM-oriented validation in spec_ingest.py (decisions schema,
+    min words/section, required Mermaid, evidence-ref matching) — this is a
+    hand-authored doc, so only minimal sanity checks apply. The pretty HTML is
+    generated server-side from the uploaded markdown via render_spec_doc().
+    """
+    info = conn.execute("SELECT status FROM idea WHERE id=?", (idea_id,)).fetchone()
+    if not info:
+        raise HTTPException(404, "idea not found")
+    if info["status"] != "building":
+        raise HTTPException(400, "idea must be in Building status to upload a spec")
+
+    data = await md.read()
+    try:
+        markdown = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(400, "file must be UTF-8 Markdown")
+    if not markdown.strip():
+        raise HTTPException(400, "file is empty")
+    if len(markdown) > 1_000_000:
+        raise HTTPException(400, "file too large (max 1 MB)")
+    # Minimal sanity: must actually be markdown-shaped (at least one ## section
+    # and a few non-empty lines) so it renders sensibly in the doc page.
+    if "## " not in markdown or len([l for l in markdown.splitlines() if l.strip()]) < 3:
+        raise HTTPException(400, "file must be Markdown with at least one '## ' section")
+
+    idea = dict(conn.execute(
+        "SELECT title, domain, pitch, mvp_weeks FROM idea WHERE id=?", (idea_id,)).fetchone())
+    version = conn.execute(
+        "SELECT COALESCE(MAX(version), 0) FROM idea_doc WHERE idea_id=?",
+        (idea_id,)).fetchone()[0] + 1
+    html = render_spec_doc(markdown, idea, version, None)
+
+    started = int(time.time())
+    conn.execute(
+        "INSERT INTO idea_doc (idea_id, version, decisions, markdown, html, model, created_at) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (idea_id, version, "{}", markdown, html, "upload", started))
+    # A manual upload supersedes any pending LLM generation for this idea: stop
+    # queued/running doc_jobs so the tab settles on the uploaded version and no
+    # stale job later writes a competing doc.
+    conn.execute(
+        "UPDATE doc_job SET status='failed', finished_at=?, error='superseded by manual upload' "
+        "WHERE idea_id=? AND status IN ('queued','running')",
+        (int(time.time()), idea_id))
+    conn.commit()
+
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", idea["title"]).strip("-").lower() or "idea"
+    out = config.SPECS_DIR / slug / f"v{version}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "DESIGN.md").write_text(markdown)
+    (out / "DESIGN.html").write_text(html)
+    db.log_run(conn, f"spec:{idea_id}", started, int(time.time()), "ok", 1, "")
     return idea_spec(idea_id, request, conn)
 
 

@@ -179,6 +179,58 @@ def test_spec_doc_serves_stored_html(client):
     assert r.status_code == 200 and "Purely Trivia" in r.text and "hello spec" in r.text
 
 
+def test_spec_upload_md_stores_version_and_generates_html(client, tmp_path, monkeypatch):
+    """User-supplied MD spec replaces/generates a version (option B).
+
+    Upload bypasses the LLM-oriented validation in spec_ingest.py, stores the
+    markdown + a server-rendered pretty HTML as the next version, and only
+    works while the idea is in Building status.
+    """
+    c, iid, _ = client
+    monkeypatch.setattr(config, "SPECS_DIR", tmp_path / "specs")
+
+    md = ("# Cozy Harvest\n\n## Concept and scope\n\nA hand-written spec.\n\n"
+          "## Architecture\n\nNo diagram needed for the upload path.\n\n"
+          "## Data\n\nPlain text.\n")
+    # not building yet -> rejected
+    assert c.post(f"/api/ideas/{iid}/spec/upload",
+                  files={"md": ("doc.md", md, "text/markdown")}).status_code == 400
+    # move to building, then upload succeeds
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "building"}).status_code == 200
+    r = c.post(f"/api/ideas/{iid}/spec/upload", files={"md": ("doc.md", md, "text/markdown")})
+    assert r.status_code == 200
+    assert "Upload .md" in r.text and "Download .md" in r.text  # ready-state toolbar
+
+    conn = db.connect()
+    row = conn.execute("select version, markdown, html, model from idea_doc "
+                       "where idea_id=?", (iid,)).fetchone()
+    conn.close()
+    assert row["version"] == 1 and row["model"] == "upload"
+    assert row["html"] and "Cozy Harvest" in row["html"]  # pretty html generated from md
+
+    # stored html is served verbatim on the doc page
+    doc = c.get(f"/ideas/{iid}/spec/doc?version=1")
+    assert doc.status_code == 200 and "Cozy Harvest" in doc.text
+    # and the source .md is downloadable
+    dl = c.get(f"/ideas/{iid}/spec/download?version=1")
+    assert dl.status_code == 200 and "## Concept and scope" in dl.text
+
+
+def test_spec_upload_rejects_bad_markdown(client, tmp_path, monkeypatch):
+    c, iid, _ = client
+    monkeypatch.setattr(config, "SPECS_DIR", tmp_path / "specs")
+    assert c.post(f"/api/ideas/{iid}/feedback", json={"status": "building"}).status_code == 200
+    # empty file / non-markdown -> 400 (not stored)
+    for content in ("   ", "just one unheaded line"):
+        r = c.post(f"/api/ideas/{iid}/spec/upload",
+                   files={"md": ("doc.md", content, "text/markdown")})
+        assert r.status_code == 400
+    conn = db.connect()
+    n = conn.execute("select count(*) from idea_doc where idea_id=?", (iid,)).fetchone()[0]
+    conn.close()
+    assert n == 0
+
+
 def test_spec_tab_shows_generating_when_job_running(client):
     c, iid, _ = client
     conn = db.connect()
