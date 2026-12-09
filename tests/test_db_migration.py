@@ -50,10 +50,13 @@ def test_migration_applies_v2_and_preserves_rows(tmp_path):
 def test_migration_applies_v3(tmp_path):
     conn = _v1_conn(tmp_path)
     db.migrate(conn)
-    assert conn.execute("SELECT version FROM schema_version").fetchall()[-1]["version"] == 4
+    assert conn.execute("SELECT version FROM schema_version").fetchall()[-1]["version"] == 5
     assert {"doc_job", "idea_doc"} <= {r["name"] for r in
         conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     assert {"html"} <= {r["name"] for r in conn.execute("PRAGMA table_info(idea_doc)").fetchall()}
+    # v5: idea.source (origin tag, backfilled 'llm')
+    idea_cols = {r["name"] for r in conn.execute("PRAGMA table_info(idea)").fetchall()}
+    assert "source" in idea_cols
     conn.close()
 
 
@@ -61,5 +64,5 @@ def test_migration_is_idempotent(tmp_path):
     conn = _v1_conn(tmp_path)
     db.migrate(conn)
     db.migrate(conn)  # second run must be a no-op
-    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 3
+    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 4
     conn.close()
