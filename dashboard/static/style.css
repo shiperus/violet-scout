@@ -238,6 +238,18 @@ canvas.spark { display: block; }
 .src-badge.llm   { background: #24304a; color: #8fb7ff; }
 .src-badge.manual{ background: #4a3a24; color: #ffc98f; }
 
+/* ---- edit + rate (manual ideas only) ---- */
+.edit-block { margin: 16px 0; }
+.edit-toggle {
+  padding: 7px 14px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--accent); font-size: 13px; cursor: pointer;
+}
+.edit-block form { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+
+
+.src-badge.llm   { background: #24304a; color: #8fb7ff; }
+.src-badge.manual{ background: #4a3a24; color: #ffc98f; }
+
 @media (max-width: 900px) {
   .ideas-app { grid-template-columns: 1fr; }
   #idea-sidebar .sb-block { margin-bottom: 8px; }

@@ -445,3 +445,16 @@ def test_edit_idea_form_rejects_llm(client):
     c, iid, _ = client  # iid is LLM-seeded 'Cozy Harvest'
     assert c.post(f"/ideas/{iid}/edit", data={"title": "x", "domain": "game",
                                               "pitch": "p"}).status_code == 400
+
+
+def test_edit_form_only_for_manual_ideas(client):
+    """LLM ideas show no Edit+rate control; manual ideas do."""
+    c, iid, _ = client            # iid = LLM-seeded 'Cozy Harvest'
+    assert "edit-panel-" not in c.get(f"/ideas/{iid}/detail").text
+    # manual idea has the Edit control + prefilled form
+    r = c.post("/api/ideas", json={"title": "EditMe", "domain": "game", "pitch": "pp"})
+    mid = r.json()["idea_id"]
+    html = c.get(f"/ideas/{mid}/detail").text
+    assert "Edit + rate" in html and "edit-panel-" in html
+    assert 'name="score_demand"' in html          # rating inputs present
+    assert 'name="evidence"' in html

@@ -236,11 +236,15 @@ def _reasons(idea: dict) -> dict:
     return {k: parsed.get(k) or "" for k in ("demand", "gap", "feasibility")}
 
 
-def _detail_ctx(idea: dict, list_status: str, domain: str, sort: str, week: str = "") -> dict:
+def _detail_ctx(idea: dict, list_status: str, domain: str, sort: str, week: str = "",
+                source: str = "") -> dict:
     action_vals = {s: json.dumps(
-        {"status": s, "list_status": list_status, "domain": domain, "sort": sort, "week": week})
+        {"status": s, "list_status": list_status, "domain": domain, "sort": sort,
+         "week": week, "source": source})
         for s in VALID_STATUS}
-    return {"idea": idea, "reasons": _reasons(idea), "action_vals": action_vals}
+    return {"idea": idea, "reasons": _reasons(idea), "action_vals": action_vals,
+            "filters": {"list_status": list_status, "domain": domain, "sort": sort,
+                        "week": week, "source": source}}
 
 
 # ------------------------------------------------------------------ pages --
@@ -257,13 +261,15 @@ def ideas_board(request: Request, conn=Depends(get_conn),
     if detail is None and ideas:
         detail = ideas[0]
     status_counts, week_counts = _sidebar_counts(conn)
-    dctx = _detail_ctx(detail, status, domain, sort) if detail else None
+    dctx = _detail_ctx(detail, status, domain, sort, week, source) if detail else None
     return templates.TemplateResponse(request, "ideas.html", {
         "ideas": ideas, "selected_id": detail["id"] if detail else None,
         "detail": dctx and dctx["idea"] or None,
         "idea": dctx and dctx["idea"] or None,
         "reasons": dctx and dctx["reasons"] or None,
         "action_vals": dctx and dctx["action_vals"] or None,
+        "filters": dctx and dctx["filters"] or {"list_status": status, "domain": domain,
+                                               "sort": sort, "week": week, "source": source},
         "status": status, "domain": domain, "week": week, "sort": sort,
         "source": source,
         "status_counts": status_counts, "week_counts": week_counts,
@@ -285,12 +291,12 @@ def ideas_list(request: Request, conn=Depends(get_conn),
 @app.get("/ideas/{idea_id}/detail", response_class=HTMLResponse)
 def idea_detail(idea_id: int, request: Request, conn=Depends(get_conn),
                 list_status: str = "new", domain: str = "", sort: str = "rank",
-                week: str = ""):
+                week: str = "", source: str = ""):
     r = conn.execute(_IDEA_SELECT + " WHERE i.id = ?", (idea_id,)).fetchone()
     if not r:
         raise HTTPException(404, "idea not found")
     return templates.TemplateResponse(request, "_idea_detail.html",
-                                      _detail_ctx(dict(r), list_status, domain, sort, week))
+                                      _detail_ctx(dict(r), list_status, domain, sort, week, source))
 
 
 @app.get("/ideas/{idea_id}/spec", response_class=HTMLResponse)
@@ -675,7 +681,7 @@ async def new_idea_form(request: Request):
             ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
             status=list_status, domain=domain, sort=sort, week=week)
         detail_html = (env.get_template("_idea_detail.html").render(
-            _detail_ctx(next_idea, list_status, domain, sort, week))
+            _detail_ctx(next_idea, list_status, domain, sort, week, source))
             if next_idea else '<p class="empty">Select an idea.</p>')
         status_counts, week_counts = _sidebar_counts(conn)
         sidebar_html = env.get_template("_idea_sidebar.html").render(
@@ -741,7 +747,7 @@ async def edit_idea_form(idea_id: int, request: Request):
             ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
             status=list_status, domain=domain, sort=sort, week=week)
         detail_html = (env.get_template("_idea_detail.html").render(
-            _detail_ctx(next_idea, list_status, domain, sort, week))
+            _detail_ctx(next_idea, list_status, domain, sort, week, source))
             if next_idea else '<p class="empty">Select an idea.</p>')
         status_counts, week_counts = _sidebar_counts(conn)
         sidebar_html = env.get_template("_idea_sidebar.html").render(
@@ -791,6 +797,7 @@ async def html_feedback(idea_id: int, request: Request):
     domain = str(form.get("domain") or "")
     sort = str(form.get("sort") or "rank")
     week = str(form.get("week") or "")
+    source = str(form.get("source") or "")
     if not status or status not in VALID_STATUS:
         raise HTTPException(400, f"bad status {status}")
 
@@ -814,7 +821,7 @@ async def html_feedback(idea_id: int, request: Request):
             ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
             status=list_status, domain=domain, sort=sort, week=week)
         detail_html = (env.get_template("_idea_detail.html").render(
-            _detail_ctx(next_idea, list_status, domain, sort, week))
+            _detail_ctx(next_idea, list_status, domain, sort, week, source))
             if next_idea else '<p class="empty">Select an idea.</p>')
         status_counts, week_counts = _sidebar_counts(conn)
         sidebar_html = env.get_template("_idea_sidebar.html").render(

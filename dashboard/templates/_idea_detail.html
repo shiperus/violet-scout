@@ -34,6 +34,46 @@
       </div>
     </div>
 
+    {% if idea.source == 'manual' %}
+    <div class="edit-block">
+      <button class="edit-toggle" type="button"
+              onclick="document.getElementById('edit-panel-{{ idea.id }}').hidden = !document.getElementById('edit-panel-{{ idea.id }}').hidden">Edit + rate</button>
+      <form id="edit-panel-{{ idea.id }}" class="new-idea-form" hidden
+            hx-post="/ideas/{{ idea.id }}/edit" hx-swap="none"
+            hx-on::after-request="if(event.detail.successful){document.getElementById('edit-panel-{{ idea.id }}').hidden = true;}">
+        <input type="hidden" name="list_status" value="{{ filters.list_status }}">
+        <input type="hidden" name="domain" value="{{ filters.domain }}">
+        <input type="hidden" name="sort" value="{{ filters.sort }}">
+        <input type="hidden" name="week" value="{{ filters.week }}">
+        <input type="hidden" name="source" value="{{ filters.source }}">
+        <div class="nif-row">
+          <span class="nif-field"><label>Title*</label><input name="title" required value="{{ idea.title }}"></span>
+          <span class="nif-field"><label>Domain</label>
+            <select name="domain">
+              <option value="game" {{ 'selected' if idea.domain == 'game' }}>game</option>
+              <option value="app" {{ 'selected' if idea.domain == 'app' }}>app</option>
+            </select>
+          </span>
+          <span class="nif-field"><label>MVP weeks</label>
+            <input name="mvp_weeks" type="number" min="0" max="260" value="{{ idea.mvp_weeks or '' }}"></span>
+        </div>
+        <div class="nif-row">
+          <span class="nif-field"><label>D · demand (1-5)</label>
+            <input name="score_demand" type="number" min="1" max="5" value="{{ idea.score_demand or '' }}"></span>
+          <span class="nif-field"><label>G · gap (1-5)</label>
+            <input name="score_gap" type="number" min="1" max="5" value="{{ idea.score_gap or '' }}"></span>
+          <span class="nif-field"><label>F · feasibility (1-5)</label>
+            <input name="score_feasibility" type="number" min="1" max="5" value="{{ idea.score_feasibility or '' }}"></span>
+        </div>
+        <label>Pitch*</label>
+        <textarea name="pitch" required>{{ idea.pitch }}</textarea>
+        <label>Evidence (JSON list of signal refs)</label>
+        <input name="evidence" value="{{ idea.evidence }}">
+        <button type="submit">Save changes</button>
+      </form>
+    </div>
+    {% endif %}
+
     <h3>Reference</h3>
     <ul class="evidence">
       {% for ref in idea.evidence|fromjson %}
