@@ -14,23 +14,59 @@
   <div class="ideas-mid">
     <div class="filters">
       <span class="chips">
-        <a href="/?status={{ status }}&domain=&sort={{ sort }}"
+        <a href="/?status={{ status }}&domain=&sort={{ sort }}&source={{ source }}"
            class="{{ 'on' if not domain }}">All</a>
-        <a href="/?status={{ status }}&domain=game&sort={{ sort }}"
+        <a href="/?status={{ status }}&domain=game&sort={{ sort }}&source={{ source }}"
            class="{{ 'on' if domain == 'game' }}">Game</a>
-        <a href="/?status={{ status }}&domain=app&sort={{ sort }}"
+        <a href="/?status={{ status }}&domain=app&sort={{ sort }}&source={{ source }}"
            class="{{ 'on' if domain == 'app' }}">App</a>
       </span>
+      <span class="chips src-chips">
+        <a href="/?status={{ status }}&domain={{ domain }}&sort={{ sort }}&source="
+           class="{{ 'on' if not source }}">All src</a>
+        <a href="/?status={{ status }}&domain={{ domain }}&sort={{ sort }}&source=llm"
+           class="{{ 'on' if source == 'llm' }}">LLM</a>
+        <a href="/?status={{ status }}&domain={{ domain }}&sort={{ sort }}&source=manual"
+           class="{{ 'on' if source == 'manual' }}">Manual</a>
+      </span>
       <span class="sort">Sort:
-        <select onchange="location='/?status={{ status }}&domain={{ domain }}&sort='+this.value">
+        <select onchange="location='/?status={{ status }}&domain={{ domain }}&source={{ source }}&sort='+this.value">
           <option value="rank" {{ 'selected' if sort == 'rank' }}>rank</option>
           <option value="total" {{ 'selected' if sort == 'total' }}>total score</option>
           <option value="newest" {{ 'selected' if sort == 'newest' }}>newest</option>
         </select>
       </span>
+      <span class="new-idea">
+        <button type="button" id="new-idea-toggle" onclick="document.getElementById('new-idea-panel').hidden = !document.getElementById('new-idea-panel').hidden">+ New idea</button>
+      </span>
     </div>
+
+    <div id="new-idea-panel" hidden>
+      <form class="new-idea-form" hx-post="/ideas/new" hx-swap="none"
+            hx-on::after-request="if(event.detail.successful){this.reset();}">
+        <input type="hidden" name="list_status" value="{{ status }}">
+        <input type="hidden" name="domain" value="{{ domain }}">
+        <input type="hidden" name="sort" value="{{ sort }}">
+        <input type="hidden" name="week" value="{{ week }}">
+        <input type="hidden" name="source" value="{{ source }}">
+        <div class="nif-row">
+          <span class="nif-field"><label>Title*</label><input name="title" required placeholder="Idea title"></span>
+          <span class="nif-field"><label>Domain</label>
+            <select name="domain"><option value="game">game</option><option value="app">app</option></select>
+          </span>
+          <span class="nif-field"><label>MVP weeks</label><input name="mvp_weeks" type="number" min="0" max="260" placeholder="–"></span>
+        </div>
+        <label>Pitch*</label>
+        <textarea name="pitch" required placeholder="One-line description of the idea…"></textarea>
+        <label>Evidence (JSON list of signal refs, optional)</label>
+        <input name="evidence" placeholder='["steam:2379780", "hn:38000000"]'>
+        <button type="submit">Submit idea</button>
+        <span class="badge llm-src" title="manual">manual</span>
+      </form>
+    </div>
+
     <div id="idea-list" data-status="{{ status }}" data-domain="{{ domain }}"
-         data-sort="{{ sort }}" data-week="{{ week }}">
+         data-sort="{{ sort }}" data-week="{{ week }}" data-source="{{ source }}">
       {% include "_idea_list.html" %}
     </div>
   </div>

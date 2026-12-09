@@ -1,5 +1,5 @@
 [Unit]
-Description=Trend Scout dashboard
+Description=Violet Scout dashboard
 After=network-online.target tailscaled.service
 
 [Service]

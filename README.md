@@ -1,4 +1,4 @@
-# Trend Scout
+# Violet Scout
 
 Self-hosted pipeline on a Raspberry Pi (or any Linux box) that collects **game
 and app market signals**, uses an LLM agent to summarize trends and generate

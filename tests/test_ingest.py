@@ -71,7 +71,7 @@ def test_ingest_valid_report(tmp_path, monkeypatch, capsys):
     rc = ingest.ingest(_valid_report(ev), _trends())
     assert rc == 0
     out = capsys.readouterr().out
-    assert "Trend Scout · week of 2026-12-07" in out  # digest printed
+    assert "Violet Scout · week of 2026-12-07" in out  # digest printed
     assert "Full report:" in out
 
     conn = db.connect()

@@ -1,4 +1,4 @@
-"""Trend Scout dashboard — FastAPI + HTMX, reads SQLite (WAL).
+"""Violet Scout dashboard — FastAPI + HTMX, reads SQLite (WAL).
 
 Pages: ideas board (/), trends (/trends), reports (/reports, /reports/{date}),
 run health (/health). JSON API for a future Android client under /api/*.
@@ -28,7 +28,7 @@ def pct(v):
     return f"{round(v * 100)}%" if v is not None else "n/a"
 
 
-app = FastAPI(title="Trend Scout", version="0.1.0")
+app = FastAPI(title="Violet Scout", version="0.1.0")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
@@ -196,9 +196,12 @@ _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        FROM idea i JOIN report r ON r.id = i.report_id"""
 
 
-def _query_ideas(conn, status: str, domain: str, week: str, sort: str) -> list[dict]:
+def _query_ideas(conn, status: str, domain: str, week: str, sort: str,
+                 source: str = "") -> list[dict]:
     q = _IDEA_SELECT + " WHERE 1=1"
     args: list[object] = []
+    if source in ("llm", "manual"):
+        q += " AND i.source = ?"; args.append(source)
     if status and status != "all":
         q += " AND i.status = ?"; args.append(status)
     if domain:
@@ -244,9 +247,9 @@ def _detail_ctx(idea: dict, list_status: str, domain: str, sort: str, week: str 
 @app.get("/", response_class=HTMLResponse)
 def ideas_board(request: Request, conn=Depends(get_conn),
                 status: str = "new", domain: str = "", week: str = "",
-                sort: str = "rank", id: str = "0"):
+                sort: str = "rank", source: str = "", id: str = "0"):
     status = status or "new"
-    ideas = _query_ideas(conn, status, domain, week, sort)
+    ideas = _query_ideas(conn, status, domain, week, sort, source)
     selected_id = int(id) if id.isdigit() else 0
     if selected_id == 0 and ideas:
         selected_id = ideas[0]["id"]
@@ -262,6 +265,7 @@ def ideas_board(request: Request, conn=Depends(get_conn),
         "reasons": dctx and dctx["reasons"] or None,
         "action_vals": dctx and dctx["action_vals"] or None,
         "status": status, "domain": domain, "week": week, "sort": sort,
+        "source": source,
         "status_counts": status_counts, "week_counts": week_counts,
         "active_status": status, "active_week": week,
         "page": "ideas"})
@@ -270,8 +274,8 @@ def ideas_board(request: Request, conn=Depends(get_conn),
 @app.get("/ideas/list", response_class=HTMLResponse)
 def ideas_list(request: Request, conn=Depends(get_conn),
                status: str = "new", domain: str = "", week: str = "",
-               sort: str = "rank"):
-    ideas = _query_ideas(conn, status or "new", domain, week, sort)
+               sort: str = "rank", source: str = ""):
+    ideas = _query_ideas(conn, status or "new", domain, week, sort, source)
     selected_id = ideas[0]["id"] if ideas else None
     return templates.TemplateResponse(request, "_idea_list.html", {
         "ideas": ideas, "selected_id": selected_id,
@@ -536,10 +540,12 @@ def api_report(date: str, conn=Depends(get_conn)):
 
 @app.get("/api/ideas")
 def api_ideas(status: str = "", domain: str = "", week: str = "", sort: str = "rank",
-              conn=Depends(get_conn)):
+              source: str = "", conn=Depends(get_conn)):
     if status and status not in VALID_STATUS and status != "all":
         raise HTTPException(400, f"bad status {status}")
-    return {"ideas": _query_ideas(conn, status, domain, week, sort)}
+    if source and source not in ("llm", "manual"):
+        raise HTTPException(400, f"bad source {source}")
+    return {"ideas": _query_ideas(conn, status, domain, week, sort, source)}
 
 
 @app.get("/api/ideas/counts")
@@ -560,25 +566,85 @@ class NewIdeaBody(BaseModel):
 def create_manual_idea(body: NewIdeaBody, conn=Depends(get_conn)):
     """Submit a user-authored idea (source='manual'). Hangs it on the most
     recent report so it participates in status/building/spec like any other."""
-    title = (body.title or "").strip()
-    pitch = (body.pitch or "").strip()
+    idea_id = _create_manual_idea(conn, title=body.title, domain=body.domain,
+                                  pitch=body.pitch, evidence=body.evidence,
+                                  mvp_weeks=body.mvp_weeks)
+    return {"ok": True, "idea_id": idea_id, "source": "manual"}
+
+
+def _create_manual_idea(conn, *, title: str, domain: str, pitch: str,
+                        evidence: str = "[]", mvp_weeks: int | None = None) -> int:
+    """Shared validation + insert for the JSON API and the HTML form."""
+    title = (title or "").strip()
+    pitch = (pitch or "").strip()
     if not title:
         raise HTTPException(400, "title is required")
-    if body.domain not in {"game", "app"}:
+    if domain not in {"game", "app"}:
         raise HTTPException(400, "domain must be 'game' or 'app'")
     if not pitch:
         raise HTTPException(400, "pitch is required")
-    evidence = json.loads(body.evidence or "[]")
-    if not isinstance(evidence, list):
+    parsed_evidence = json.loads(evidence or "[]")
+    if not isinstance(parsed_evidence, list):
         raise HTTPException(400, "evidence must be a JSON array")
-    if body.mvp_weeks is not None and (body.mvp_weeks < 0 or body.mvp_weeks > 260):
+    if mvp_weeks is not None and (mvp_weeks < 0 or mvp_weeks > 260):
         raise HTTPException(400, "mvp_weeks must be 0-260")
     try:
-        idea_id = db.create_idea(conn, title, body.domain, pitch,
-                                 evidence=evidence, mvp_weeks=body.mvp_weeks)
+        return db.create_idea(conn, title, domain, pitch,
+                              evidence=parsed_evidence, mvp_weeks=mvp_weeks)
     except RuntimeError as exc:
         raise HTTPException(409, str(exc))  # no report yet
-    return {"ok": True, "idea_id": idea_id, "source": "manual"}
+
+
+# HTMX: submit a manual idea, then return out-of-band fragments (list, detail,
+# sidebar) so the board shows the new idea without a full page reload.
+@app.post("/ideas/new", response_class=HTMLResponse)
+async def new_idea_form(request: Request):
+    form = await request.form()
+    list_status = str(form.get("list_status") or "new")
+    domain = str(form.get("domain") or "")
+    sort = str(form.get("sort") or "rank")
+    week = str(form.get("week") or "")
+    source = str(form.get("source") or "")
+
+    conn = db.connect()  # own connection: async handlers run on the event-loop thread
+    try:
+        _mvp_raw = form.get("mvp_weeks")
+        _mvp_weeks = None
+        if isinstance(_mvp_raw, str) and _mvp_raw.strip():
+            try:
+                _mvp_weeks = int(_mvp_raw)
+            except ValueError:
+                _mvp_weeks = None  # _create_manual_idea rejects out-of-range, keeps None as "not scored"
+        idea_id = _create_manual_idea(
+            conn, title=str(form.get("title") or ""),
+            domain=str(form.get("domain") or ""),
+            pitch=str(form.get("pitch") or ""),
+            evidence=str(form.get("evidence") or "[]"),
+            mvp_weeks=_mvp_weeks)
+
+        env = templates.env
+        ideas = _query_ideas(conn, list_status, domain, week, sort, source)
+        # select the just-created idea (or the first if filtering excludes it)
+        next_idea = next((i for i in ideas if i["id"] == idea_id), ideas[0] if ideas else None)
+        list_html = env.get_template("_idea_list.html").render(
+            ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
+            status=list_status, domain=domain, sort=sort, week=week)
+        detail_html = (env.get_template("_idea_detail.html").render(
+            _detail_ctx(next_idea, list_status, domain, sort, week))
+            if next_idea else '<p class="empty">Select an idea.</p>')
+        status_counts, week_counts = _sidebar_counts(conn)
+        sidebar_html = env.get_template("_idea_sidebar.html").render(
+            status_counts=status_counts, week_counts=week_counts,
+            active_status=list_status, active_week=week, domain=domain, sort=sort,
+            status=list_status)
+    finally:
+        conn.close()
+
+    resp = (
+        f'<div id="idea-list" hx-swap-oob="true">{list_html}</div>'
+        f'<div id="idea-detail" hx-swap-oob="true">{detail_html}</div>'
+        f'<div id="idea-sidebar" hx-swap-oob="true">{sidebar_html}</div>')
+    return HTMLResponse(resp)
 
 
 class FeedbackBody(BaseModel):

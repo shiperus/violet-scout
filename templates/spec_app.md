@@ -19,7 +19,7 @@ _Replace with: the core user flow, MVP in/out scope, and non-goals._
 
 ## Market context
 
-_Replace with trend evidence from Trend Scout and competitor takeaways. Cite
+_Replace with trend evidence from Violet Scout and competitor takeaways. Cite
 research URLs here and list them in Sources._
 
 ## Architecture

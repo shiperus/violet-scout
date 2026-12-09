@@ -125,6 +125,9 @@ canvas.spark { display: block; }
 .row .title { grid-area: title; font-size: 14.5px; line-height: 1.45;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .row .badge { grid-area: badge; }
+.row .row-badges { grid-area: badge; display: inline-flex; gap: 6px; align-items: center; }
+.row-badges .src-badge.llm   { background: #24304a; color: #8fb7ff; }
+.row-badges .src-badge.manual{ background: #4a3a24; color: #ffc98f; }
 .row .meta { grid-area: date; color: var(--muted); font-size: 12.5px;
   white-space: nowrap; justify-self: end; text-align: right; }
 .row .scores { grid-area: scores; display: flex; gap: 8px; align-items: center;
@@ -203,6 +206,37 @@ canvas.spark { display: block; }
 .act.building  { background: var(--amber); color: #1a1205; }
 .act.archived  { background: var(--border); color: var(--text); }
 .detail-card .note { width: 100%; margin-top: 10px; padding: 8px 10px; }
+
+/* ---- manual-idea submission + source (origin) filter ---- */
+.filters .src-chips { margin-left: 14px; }
+.filters .new-idea { margin-left: auto; }
+.new-idea button {
+  padding: 6px 14px; border: 1px solid var(--border); border-radius: 16px;
+  background: transparent; color: var(--accent); font-size: 13px; cursor: pointer;
+}
+.new-idea button:hover { background: var(--border); }
+
+#new-idea-panel {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 16px 18px; margin-bottom: 16px;
+}
+.new-idea-form { display: flex; flex-direction: column; gap: 10px; }
+.new-idea-form .nif-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.new-idea-form .nif-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; }
+.new-idea-form label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.new-idea-form input, .new-idea-form select, .new-idea-form textarea {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); padding: 8px 10px; font-size: 13.5px; font-family: inherit;
+}
+.new-idea-form textarea { min-height: 60px; resize: vertical; }
+.new-idea-form button[type=submit] {
+  align-self: flex-start; padding: 8px 18px; border: none; border-radius: 6px;
+  background: var(--accent); color: #0c121c; font-weight: 600; font-size: 13.5px; cursor: pointer;
+}
+
+.detail-card .src-badge { margin-left: 6px; }
+.src-badge.llm   { background: #24304a; color: #8fb7ff; }
+.src-badge.manual{ background: #4a3a24; color: #ffc98f; }
 
 @media (max-width: 900px) {
   .ideas-app { grid-template-columns: 1fr; }

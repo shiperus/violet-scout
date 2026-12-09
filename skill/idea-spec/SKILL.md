@@ -1,6 +1,6 @@
 ---
 name: idea-spec
-description: Generate a technical design document for a Trend Scout idea that CJ
+description: Generate a technical design document for a Violet Scout idea that CJ
   moved to Building. Use when asked to run the idea-spec skill for a doc_job.
 ---
 # Idea spec generation

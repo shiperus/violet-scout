@@ -9,6 +9,7 @@
     <div class="d-head">
       <h2>{{ idea.title }}</h2>
       <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
+      {% if idea.source %}<span class="badge src-badge {{ idea.source }}">{{ idea.source }}</span>{% endif %}
       {% if idea.rank %}<span class="rank-badge">#{{ idea.rank }}</span>{% endif %}
     </div>
     <div class="meta">{{ idea.report_date }}{% if idea.mvp_weeks %} · ~{{ idea.mvp_weeks }} wk to MVP{% endif %}</div>

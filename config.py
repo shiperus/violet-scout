@@ -1,4 +1,4 @@
-"""Configuration for Trend Scout collectors.
+"""Configuration for Violet Scout collectors.
 
 All secrets and tunables come from the environment / a .env file at the repo
 root (never committed). Bare-metal defaults keep the collector runnable without

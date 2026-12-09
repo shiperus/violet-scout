@@ -12,7 +12,7 @@ Checks, in order (a failure exits non-zero with an actionable message):
   3. Every ```mermaid block uses an allowed type, balanced brackets/quotes, and
      at most 30 content lines (approximate node count).
   4. Architecture and Data each contain at least one Mermaid block.
-  5. Every Trend Scout ref mentioned in "Market context" belongs to the idea's
+  5. Every Violet Scout ref mentioned in "Market context" belongs to the idea's
      evidence.
 
 The skill retries once after a validation failure. With --mark-failed the job is
@@ -127,7 +127,7 @@ def validate_markdown(markdown: str, evidence: list[str]) -> None:
         if "```mermaid" not in secs.get(title, ""):
             raise SpecError(f"section ## {title}: needs at least one Mermaid diagram")
 
-    # Every Trend Scout ref mentioned in Market context must be idea evidence
+    # Every Violet Scout ref mentioned in Market context must be idea evidence
     market = secs.get("Market context", "")
     for ref in set(REF_PATTERN.findall(market)):
         if ref not in evidence:
@@ -186,10 +186,10 @@ def ingest(job_id: int, mark_failed: bool = False) -> int:
         print(f"spec {job_id}: v{version} stored for idea {idea['id']} → {out}")
     except SpecError as exc:
         error = str(exc)
-        print(f"Trend Scout: spec ingest failed: {exc}")
+        print(f"Violet Scout: spec ingest failed: {exc}")
     except Exception as exc:  # include jsonschema/other; must roll back
         error = str(exc)
-        print(f"Trend Scout: spec ingest unexpected error: {exc}")
+        print(f"Violet Scout: spec ingest unexpected error: {exc}")
     finally:
         try:
             _id = conn.execute(
@@ -217,7 +217,7 @@ def _handle_fail(job_id: int, mark_failed: bool, reason: str) -> None:
         conn.commit()
     finally:
         conn.close()
-    print(f"Trend Scout: spec ingest failed: {reason}")
+    print(f"Violet Scout: spec ingest failed: {reason}")
 
 
 def main(argv: list[str] | None = None) -> int:

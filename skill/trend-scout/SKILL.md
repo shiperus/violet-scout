@@ -3,9 +3,9 @@ name: trend-scout
 description: Weekly market trend research for game and app ideas. Use when asked
   for a trend report, market research, or new game or app ideas.
 ---
-# Trend Scout weekly run
+# Violet Scout weekly run
 
-You are producing the weekly Trend Scout report. The market data has already
+You are producing the weekly Violet Scout report. The market data has already
 been collected by scripts; your job is to interpret it, generate grounded
 ideas, and validate/insert them.
 
@@ -14,7 +14,7 @@ lives elsewhere):
 ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
 
 1. Run: `python3 "$ROOT/bin/trends.py" --days 7 --out /tmp/trends.json`.
-   If it exits non-zero, send "Trend Scout: trends.py failed" plus stderr and stop.
+   If it exits non-zero, send "Violet Scout: trends.py failed" plus stderr and stop.
 2. Read /tmp/trends.json. It has: `window`, `rising_items`, `rising_categories`,
    `new_entrants`, `complaint_clusters`, and `memory` (your past ideas + liked/rejected).
 3. For the top 5 `rising_categories`, use web search to find WHY each is rising
@@ -39,7 +39,7 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
    domain; every `evidence` array has >= 2 refs).
 7. Run: `python3 "$ROOT/bin/ingest.py" /tmp/report.json`.
    If it fails, read the error, fix report.json once, and run it again.
-   If it fails twice, send "Trend Scout: ingest failed" with the error and stop.
+   If it fails twice, send "Violet Scout: ingest failed" with the error and stop.
 8. Reply with the digest text printed by ingest.py, unchanged. (The cron's
    delivery setting decides where it goes — currently saved locally; the full
    report is always on the dashboard at /reports.)

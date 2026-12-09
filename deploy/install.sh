@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trend Scout install/upgrade — idempotent. Run: ./deploy/install.sh
+# Violet Scout install/upgrade — idempotent. Run: ./deploy/install.sh
 #
 # Creates the venv + deps, initializes the DB, writes .env from .env.example if
 # missing, symlinks the Hermes skills (if Hermes is present), and installs+starts

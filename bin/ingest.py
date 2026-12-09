@@ -1,4 +1,4 @@
-"""Validate and insert a weekly Trend Scout report.
+"""Validate and insert a weekly Violet Scout report.
 
 Usage: python3 bin/ingest.py /tmp/report.json [--trends /tmp/trends.json]
 
@@ -118,7 +118,7 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
 
 
 def telegram_digest(report: dict, trends: dict) -> str:
-    lines = [f"Trend Scout · week of {report['report_date']}", ""]
+    lines = [f"Violet Scout · week of {report['report_date']}", ""]
     lines.append("Rising")
     for t in report["trends"][:5]:
         why = f" · {t['why']}" if t.get("why") else ""
@@ -187,9 +187,9 @@ def ingest(report: dict, trends: dict, digest_out=None) -> int:
         error = str(exc)
         if isinstance(exc, IngestError):
             # validation failures are silent-ish: print for the agent, no digest
-            print(f"Trend Scout: ingest failed: {exc}")
+            print(f"Violet Scout: ingest failed: {exc}")
         else:
-            print(f"Trend Scout: ingest unexpected error: {exc}")
+            print(f"Violet Scout: ingest unexpected error: {exc}")
     finally:
         db.log_run(conn, "scout:weekly", started, int(time.time()),
                    status, rows_written, error)
@@ -207,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         report = json.loads(Path(args.report).read_text())
         trends = json.loads(Path(args.trends).read_text())
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"Trend Scout: could not read input: {exc}")
+        print(f"Violet Scout: could not read input: {exc}")
         return 1
 
     # IngestError → print the actionable message (not the digest)

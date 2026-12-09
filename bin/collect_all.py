@@ -66,12 +66,12 @@ def main() -> int:
             started = int(time.time())
             db.log_run(conn, f"collect:{name}", started, int(time.time()),
                        "failed", 0, str(exc))
-            print(f"Trend Scout: collect:{name} failed: {exc}")
+            print(f"Violet Scout: collect:{name} failed: {exc}")
             exit_code = 1
             continue
 
         if result.status == "failed":
-            print(f"Trend Scout: collect:{name} failed: {result.error or 'unknown error'}")
+            print(f"Violet Scout: collect:{name} failed: {result.error or 'unknown error'}")
             exit_code = 1
         # 'ok', 'partial' and 'skipped' are silent (no Telegram spam every 6 h).
     conn.close()

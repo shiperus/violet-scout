@@ -292,6 +292,51 @@ def test_ideas_direct_status_url(client):
     assert "No ideas in this view." in c.get("/?status=new").text
 
 
+def test_new_idea_form_htmx(client):
+    """POST /ideas/new inserts a manual idea and returns OOB fragments."""
+    c, _, _ = client
+    r = c.post("/ideas/new", data={
+        "title": "My Idea", "domain": "game", "pitch": "a pitch",
+        "evidence": "", "mvp_weeks": "3",
+        "list_status": "new", "sort": "rank", "week": "", "source": ""})
+    assert r.status_code == 200
+    # out-of-band fragments refresh list, detail, sidebar
+    assert 'id="idea-list" hx-swap-oob="true"' in r.text
+    assert 'id="idea-sidebar" hx-swap-oob="true"' in r.text
+    assert "My Idea" in r.text
+    conn = db.connect()
+    row = conn.execute("select title, source, evidence, mvp_weeks from idea "
+                       "where title='My Idea'").fetchone()
+    conn.close()
+    assert row["source"] == "manual" and row["evidence"] == "[]" and row["mvp_weeks"] == 3
+
+
+def test_new_idea_form_rejects_bad(client):
+    c, _, _ = client
+    assert c.post("/ideas/new", data={"title": "", "pitch": "x"}).status_code == 400
+    assert c.post("/ideas/new", data={"title": "Y", "pitch": ""}).status_code == 400
+    assert c.post("/ideas/new", data={"title": "Y", "pitch": "p",
+                                      "mvp_weeks": "999"}).status_code == 400
+
+
+def test_source_filter_and_badge(client):
+    """?source=manual only lists manual ideas; badge text is rendered."""
+    c, _, _ = client
+    c.post("/api/ideas", json={"title": "Manual One", "domain": "game",
+                               "pitch": "p"})
+    # original seeded idea is source=llm (via _create... check default)
+    all_html = c.get("/?source=manual").text
+    assert "Manual One" in all_html and "Cozy Harvest" not in all_html
+    assert "manual" in all_html and "src-badge" in all_html
+    llm_html = c.get("/?source=llm").text
+    assert "Cozy Harvest" in llm_html and "Manual One" not in llm_html
+    # API honours the filter too
+    api = c.get("/api/ideas", params={"source": "manual"}).json()["ideas"]
+    assert all(i["source"] == "manual" for i in api) and len(api) == 1
+    # bad source rejected
+    assert c.get("/api/ideas", params={"source": "bogus"}).status_code == 400
+
+
 def test_ideas_list_partial_and_counts(client):
     c, _, _ = client
     html = c.get("/ideas/list?status=new").text

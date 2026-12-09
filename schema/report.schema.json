@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Trend Scout weekly report",
+  "title": "Violet Scout weekly report",
   "description": "Validated LLM output inserted by ingest.py. Every idea cites at least two signal refs from that week's trends.json.",
   "type": "object",
   "required": ["report_date", "summary_md", "trends", "ideas"],

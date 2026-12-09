@@ -1,4 +1,4 @@
--- Trend Scout database schema (Phase 1 contract). See design doc.
+-- Violet Scout database schema (Phase 1 contract). See design doc.
 PRAGMA journal_mode = WAL;
 
 -- Raw time series: one row per item, metric and capture

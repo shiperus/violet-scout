@@ -23,7 +23,7 @@ def main() -> int:
              AND started_at >= ?""", (since,)).fetchone()["n"]
     conn.close()
     if n == 0:
-        print("Trend Scout: no successful collection in the past 24h")
+        print("Violet Scout: no successful collection in the past 24h")
     return 0  # empty stdout = silent; alert text delivered when stale
 
 

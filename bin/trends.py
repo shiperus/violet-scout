@@ -6,7 +6,7 @@ signal the LLM reads (trends.json). Raw rows never reach the prompt.
 Usage: python3 bin/trends.py --days 7 --out /tmp/trends.json
 
 Output shape and `ref` conventions are the contract with ingest.py and the
-trend-scout skill (see design doc). Every entry carries a stable `ref` the LLM
+`trend-scout` skill (see design doc). Every entry carries a stable `ref` the LLM
 must quote as idea evidence.
 """
 from __future__ import annotations

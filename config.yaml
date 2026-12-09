@@ -1,4 +1,4 @@
-# Trend Scout configuration (non-secret tunables).
+# Violet Scout configuration (non-secret tunables).
 # Secrets live in .env; this file holds thing like the Steam tag watchlist.
 # NOTE: pinned_tags are Steam tag *names* (lowercased at load) — e.g. "roguelike",
 # "cozy", "survival", "horror", "automation", "city builder".

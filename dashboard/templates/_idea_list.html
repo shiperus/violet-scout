@@ -5,7 +5,10 @@
      hx-target="#idea-detail" hx-swap="innerHTML"
      hx-push-url="/?id={{ idea.id }}" hx-trigger="click">
   <span class="title">{{ idea.title }}</span>
-  <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
+  <span class="row-badges">
+    <span class="badge {{ idea.domain }}">{{ idea.domain }}</span>
+    {% if idea.source %}<span class="badge src-badge {{ idea.source }}" title="{{ 'generated from weekly report' if idea.source == 'llm' else 'submitted by you' }}">{{ idea.source }}</span>{% endif %}
+  </span>
   <span class="meta">{{ idea.report_date }}</span>
   <span class="scores">
     {% if idea.rank %}<span class="rk">#{{ idea.rank }}</span>{% endif %}
