@@ -129,7 +129,7 @@ finds your clone.
 
 ```
 bin/           collect_all, trends, ingest, stale_check, spec_{context,dispatch,ingest}
-collectors/    base + steam + gplay + hn + reddit (one module, shared interface)
+collectors/    base + steam + gplay + hn (one module, shared interface)
 dashboard/     FastAPI app + Jinja2/HTMX templates + static
 schema/        db.sql, report.schema.json, decisions.schema.json, migrations/
 templates/     spec_game.md (Godot), spec_app.md (Kotlin/Compose)

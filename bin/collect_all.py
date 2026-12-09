@@ -20,16 +20,13 @@ import db
 from collectors.base import CollectResult, SkipCollector
 from collectors.gplay import GPlayCollector
 from collectors.hn import HNCollector
-from collectors.reddit import RedditCollector
 from collectors.steam import SteamCollector
 
-# MVP: Steam + Google Play + HN (no credentials). Reddit is optional and skips
-# without credentials.
+# Steam + Google Play + HN (no credentials required).
 COLLECTORS = {
     "steam": (SteamCollector, config.BUDGET_STEAM),
     "gplay": (GPlayCollector, config.BUDGET_GPLAY),
     "hn": (HNCollector, config.BUDGET_HN),
-    "reddit": (RedditCollector, 0),
 }
 
 

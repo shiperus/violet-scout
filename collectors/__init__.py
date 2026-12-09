@@ -1,6 +1,7 @@
 """Collectors package. Modules in this directory each implement one source
-(steam, gplay). Reddit is deferred (needs OAuth credentials and was skipped for
-Phase 1); Phase 2+ adds appstore/itch/igdb/twitch/producthunt/hn."""
+(steam, gplay, hn). Reddit was removed (no longer viable — API apps aren't
+self-service and the collector only ever skipped); Phase 2+ adds
+appstore/itch/igdb/twitch/producthunt."""
 from collectors.base import (
     BudgetExceeded,
     BudgetGuard,
