@@ -6,6 +6,7 @@ are Unix seconds (UTC).
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -154,6 +155,26 @@ def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: in
         (job, started_at, finished_at, status, rows_written, error),
     )
     conn.commit()
+
+
+def create_idea(conn: sqlite3.Connection, title: str, domain: str, pitch: str,
+                evidence: list[str] | None = None, mvp_weeks: int | None = None,
+                status: str = "new") -> int:
+    """Insert a user-submitted idea (source='manual'), hanging it on the most
+    recent report. Returns the new idea's id. Raises RuntimeError if there is
+    no report yet (an idea row requires a report_id FK)."""
+    row = conn.execute("SELECT id FROM report ORDER BY id DESC LIMIT 1").fetchone()
+    if not row:
+        raise RuntimeError("cannot create an idea with no report in the database")
+    cur = conn.execute(
+        "INSERT INTO idea (report_id, title, domain, pitch, evidence, mvp_weeks, status, source) "
+        "VALUES (?,?,?,?,?,?,?,'manual')",
+        (row["id"], title, domain, pitch, json.dumps(evidence or []), mvp_weeks, status))
+    conn.commit()
+    idea_id = cur.lastrowid
+    if idea_id is None:
+        raise RuntimeError("idea insert failed")
+    return idea_id
 
 
 def ensure_db(db_path: str | Path | None = None) -> sqlite3.Connection:

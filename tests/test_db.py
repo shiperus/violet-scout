@@ -66,3 +66,34 @@ def test_bad_status_rejected_by_check(tmp_path):
     with pytest.raises(Exception):
         db.log_run(conn, "collect:x", int(time.time()), int(time.time()),
                    "bogus", 0)
+
+
+def test_create_idea_hangs_on_latest_report_and_marks_manual(tmp_path):
+    import db
+    conn = db.ensure_db(tmp_path / "t.db")
+    assert conn.execute("select id from report").fetchone() is None
+
+    for date in ("2026-12-01", "2026-12-08"):
+        conn.execute("insert into report (report_date, summary_md, raw_json, created_at) "
+                     "values (?, 's', '{}', 1)", (date,))
+    conn.commit()
+
+    idea_id = db.create_idea(conn, "My Idea", "game", "a pitch",
+                             evidence=["steam:100"], mvp_weeks=2)
+    row = conn.execute(
+        "select source, status, domain, evidence, report_id, mvp_weeks "
+        "from idea where id=?", (idea_id,)).fetchone()
+    # hangs on the newest report (id 2 = 2026-12-08)
+    assert row["report_id"] == 2
+    assert row["source"] == "manual" and row["status"] == "new"
+    assert row["domain"] == "game" and row["mvp_weeks"] == 2
+    assert row["evidence"] == '["steam:100"]'
+
+
+def test_create_idea_requires_a_report(tmp_path):
+    import pytest
+
+    import db
+    conn = db.ensure_db(tmp_path / "t.db")  # no reports seeded
+    with pytest.raises(RuntimeError):
+        db.create_idea(conn, "orphan", "app", "nope")

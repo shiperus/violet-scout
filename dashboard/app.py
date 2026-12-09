@@ -191,7 +191,7 @@ templates.env.filters["score_word"] = score_word
 
 _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
-       i.score_reasons, r.report_date,
+       i.score_reasons, i.source, r.report_date,
        EXISTS(SELECT 1 FROM idea_doc d WHERE d.idea_id = i.id) AS has_spec
        FROM idea i JOIN report r ON r.id = i.report_id"""
 
@@ -546,6 +546,39 @@ def api_ideas(status: str = "", domain: str = "", week: str = "", sort: str = "r
 def api_idea_counts(conn=Depends(get_conn)):
     status_counts, week_counts = _sidebar_counts(conn)
     return {"statuses": status_counts, "weeks": week_counts}
+
+
+class NewIdeaBody(BaseModel):
+    title: str
+    domain: str
+    pitch: str
+    evidence: str = "[]"      # JSON array of signal refs (optional)
+    mvp_weeks: int | None = None
+
+
+@app.post("/api/ideas")
+def create_manual_idea(body: NewIdeaBody, conn=Depends(get_conn)):
+    """Submit a user-authored idea (source='manual'). Hangs it on the most
+    recent report so it participates in status/building/spec like any other."""
+    title = (body.title or "").strip()
+    pitch = (body.pitch or "").strip()
+    if not title:
+        raise HTTPException(400, "title is required")
+    if body.domain not in {"game", "app"}:
+        raise HTTPException(400, "domain must be 'game' or 'app'")
+    if not pitch:
+        raise HTTPException(400, "pitch is required")
+    evidence = json.loads(body.evidence or "[]")
+    if not isinstance(evidence, list):
+        raise HTTPException(400, "evidence must be a JSON array")
+    if body.mvp_weeks is not None and (body.mvp_weeks < 0 or body.mvp_weeks > 260):
+        raise HTTPException(400, "mvp_weeks must be 0-260")
+    try:
+        idea_id = db.create_idea(conn, title, body.domain, pitch,
+                                 evidence=evidence, mvp_weeks=body.mvp_weeks)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))  # no report yet
+    return {"ok": True, "idea_id": idea_id, "source": "manual"}
 
 
 class FeedbackBody(BaseModel):

@@ -170,8 +170,8 @@ def ingest(report: dict, trends: dict, digest_out=None) -> int:
         for idea in report["ideas"]:
             conn.execute(
                 """INSERT INTO idea (report_id,title,domain,pitch,evidence,rank,
-                                     score_demand,score_gap,score_feasibility,score_reasons,mvp_weeks)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                                     score_demand,score_gap,score_feasibility,score_reasons,mvp_weeks,source)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,'llm')""",
                 (report_id, idea["title"], idea["domain"], idea["pitch"],
                  json.dumps(idea["evidence"]), idea["rank"],
                  idea["scores"]["demand"], idea["scores"]["gap"],

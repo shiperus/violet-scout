@@ -79,6 +79,44 @@ def test_api_ideas_and_feedback_json(client):
     conn.close()
 
 
+def test_create_manual_idea_endpoint(client):
+    c, _, _ = client
+    # validation rejects bad input
+    assert c.post("/api/ideas", json={"title": "  ", "domain": "game",
+                                      "pitch": "p"}).status_code == 400
+    assert c.post("/api/ideas", json={"title": "X", "domain": "console",
+                                      "pitch": "p"}).status_code == 400
+    assert c.post("/api/ideas", json={"title": "X", "domain": "game",
+                                      "pitch": " p "}).status_code == 200
+    conn = db.connect()
+    row = conn.execute(
+        "select title, domain, pitch, source, status, evidence, report_id "
+        "from idea order by id desc limit 1").fetchone()
+    conn.close()
+    assert row["title"] == "X" and row["source"] == "manual" and row["status"] == "new"
+    assert row["domain"] == "game" and row["pitch"] == "p"  # trimmed
+    assert row["evidence"] == "[]"  # default
+    # newest idea also appears via the API with source exposed
+    r = c.get("/api/ideas").json()["ideas"]
+    assert any(i["title"] == "X" and i["source"] == "manual" for i in r)
+
+
+def test_create_manual_idea_with_evidence_and_mvp(client):
+    c, _, _ = client
+    r = c.post("/api/ideas", json={"title": "Idea2", "domain": "app", "pitch": "q",
+                                   "evidence": '["gplay:com.x"]', "mvp_weeks": 6})
+    assert r.status_code == 200 and r.json()["source"] == "manual"
+    conn = db.connect()
+    row = conn.execute("select evidence, mvp_weeks from idea where title='Idea2'").fetchone()
+    conn.close()
+    assert row["evidence"] == '["gplay:com.x"]' and row["mvp_weeks"] == 6
+    # bad evidence (not a JSON array) / bad mvp rejected
+    assert c.post("/api/ideas", json={"title": "Bad", "domain": "game", "pitch": "r",
+                                      "evidence": '{"not":"array"}'}).status_code == 400
+    assert c.post("/api/ideas", json={"title": "Bad", "domain": "game", "pitch": "r",
+                                      "mvp_weeks": -1}).status_code == 400
+
+
 def test_feedback_htmx_form(client):
     c, iid, _ = client
     r = c.post(f"/ideas/{iid}/feedback",
