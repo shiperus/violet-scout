@@ -246,6 +246,17 @@ canvas.spark { display: block; }
 }
 .edit-block form { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
 
+/* ---- done / shipped ---- */
+.shipped-block {
+  margin: 16px 0; padding: 12px 14px;
+  background: var(--panel); border: 1px solid var(--green); border-radius: 8px;
+}
+.shipped-block h3 { margin: 0 0 8px; color: var(--green); }
+.shipped-block p { margin: 4px 0; font-size: 13.5px; line-height: 1.5; }
+.shipped-block .shipped-date { color: var(--muted); }
+.shipped-block .shipped-url a { color: var(--green); font-weight: 600; }
+.shipped-block .shipped-note { white-space: pre-wrap; }
+
 
 .src-badge.llm   { background: #24304a; color: #8fb7ff; }
 .src-badge.manual{ background: #4a3a24; color: #ffc98f; }

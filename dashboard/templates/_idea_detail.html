@@ -34,7 +34,7 @@
       </div>
     </div>
 
-    {% if idea.source == 'manual' %}
+    {% if idea.source == 'manual' and idea.status != 'done' %}
     <div class="edit-block">
       <button class="edit-toggle" type="button"
               onclick="document.getElementById('edit-panel-{{ idea.id }}').hidden = !document.getElementById('edit-panel-{{ idea.id }}').hidden">Edit + rate</button>
@@ -81,6 +81,19 @@
       {% endfor %}
     </ul>
 
+    {% if idea.status == 'done' %}
+    <div class="shipped-block">
+      <h3>Shipped</h3>
+      {% if idea.completed_at %}<p class="shipped-date">Completed {{ idea.completed_at }}</p>{% endif %}
+      {% if idea.product_url %}<p class="shipped-url"><a href="{{ idea.product_url }}" target="_blank" rel="noopener">Visit project ↗</a></p>{% endif %}
+      {% if idea.shipped_note %}<p class="shipped-note">{{ idea.shipped_note }}</p>{% endif %}
+      <div class="actions">
+        <button class="act building" hx-post="/ideas/{{ idea.id }}/reopen"
+                hx-vals='{{ reopen_vals }}'
+                hx-swap="none" hx-target="#idea-detail">Reopen → Building</button>
+      </div>
+    </div>
+    {% else %}
     <div class="actions">
       {% for st, label in [('liked','Like'),('rejected','Reject'),('building','Build'),('archived','Archive')] %}
       <button class="act {{ st }}" data-act="{{ st }}"
@@ -91,6 +104,28 @@
       <input id="idea-note-{{ idea.id }}" class="note" name="note" placeholder="note (optional)">
       <p class="note-hint">Moving to <b>Building</b> auto-generates a spec (see Spec tab).</p>
     </div>
+
+    <div class="edit-block">
+      <button class="edit-toggle" type="button"
+              onclick="document.getElementById('done-panel-{{ idea.id }}').hidden = !document.getElementById('done-panel-{{ idea.id }}').hidden">Mark as done</button>
+      <form id="done-panel-{{ idea.id }}" class="new-idea-form" hidden
+            hx-post="/ideas/{{ idea.id }}/done" hx-swap="none"
+            hx-on::after-request="if(event.detail.successful){var p=document.getElementById('done-panel-{{ idea.id }}'); if(p) p.hidden = true;}">
+        <input type="hidden" name="list_status" value="{{ filters.list_status }}">
+        <input type="hidden" name="domain" value="{{ filters.domain }}">
+        <input type="hidden" name="sort" value="{{ filters.sort }}">
+        <input type="hidden" name="week" value="{{ filters.week }}">
+        <input type="hidden" name="source" value="{{ filters.source }}">
+        <div class="nif-row">
+          <span class="nif-field"><label>Product URL</label><input name="product_url" type="url" placeholder="https://…"></span>
+          <span class="nif-field"><label>Completed</label><input name="completed_at" type="date" value="{{ today }}"></span>
+        </div>
+        <label>What I shipped</label>
+        <textarea name="shipped_note" placeholder="short note about the result"></textarea>
+        <button type="submit">Mark done</button>
+      </form>
+    </div>
+    {% endif %}
   </div>
 
   <div id="spec-body" hidden><p class="empty">Loading…</p></div>

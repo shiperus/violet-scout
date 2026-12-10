@@ -198,6 +198,40 @@ def update_idea(conn: sqlite3.Connection, idea_id: int, *, title: str, domain: s
     conn.commit()
 
 
+def mark_idea_done(conn: sqlite3.Connection, idea_id: int, *,
+                   product_url: str | None = None,
+                   completed_at: str | None = None,
+                   shipped_note: str | None = None) -> None:
+    """Mark ANY idea (any source, any prior status) as done, capturing the
+    finish info. Raises ValueError if the idea isn't found."""
+    row = conn.execute("SELECT id FROM idea WHERE id=?", (idea_id,)).fetchone()
+    if not row:
+        raise ValueError("idea not found")
+    conn.execute(
+        "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,?,?,?)",
+        (idea_id, "done", shipped_note or None, int(time.time())))
+    conn.execute(
+        """UPDATE idea SET status='done', product_url=?, completed_at=?, shipped_note=?
+           WHERE id=?""",
+        (product_url, completed_at, shipped_note, idea_id))
+    conn.commit()
+
+
+def reopen_idea(conn: sqlite3.Connection, idea_id: int) -> None:
+    """Move a done idea back to building so work can resume. Does NOT enqueue
+    a spec job (the spec already exists from the first Building pass). Raises
+    ValueError if the idea isn't found or isn't done."""
+    row = conn.execute(
+        "SELECT id FROM idea WHERE id=? AND status='done'", (idea_id,)).fetchone()
+    if not row:
+        raise ValueError("idea not found or not done")
+    conn.execute(
+        "INSERT INTO feedback (idea_id, status, note, created_at) VALUES (?,?,?,?)",
+        (idea_id, "building", "reopened from done", int(time.time())))
+    conn.execute("UPDATE idea SET status='building' WHERE id=?", (idea_id,))
+    conn.commit()
+
+
 def ensure_db(db_path: str | Path | None = None) -> sqlite3.Connection:
     """Open (creating if needed), initialize the base schema, and apply any
     pending migrations. Convenience for entry points and tests."""

@@ -2,10 +2,12 @@
 
 Pages: ideas board (/), trends (/trends), reports (/reports, /reports/{date}),
 run health (/health). JSON API for a future Android client under /api/*.
-The app writes ONLY to `feedback` and `idea.status`; everything else is read.
+The app writes ONLY to `feedback`, `idea.status`, and the finish-capture
+columns (`product_url`/`completed_at`/`shipped_note`); everything else is read.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import sys
@@ -191,7 +193,8 @@ templates.env.filters["score_word"] = score_word
 
 _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
-       i.score_reasons, i.source, r.report_date,
+       i.score_reasons, i.source, i.product_url, i.completed_at, i.shipped_note,
+       r.report_date,
        EXISTS(SELECT 1 FROM idea_doc d WHERE d.idea_id = i.id) AS has_spec
        FROM idea i JOIN report r ON r.id = i.report_id"""
 
@@ -243,6 +246,10 @@ def _detail_ctx(idea: dict, list_status: str, domain: str, sort: str, week: str 
          "week": week, "source": source})
         for s in VALID_STATUS}
     return {"idea": idea, "reasons": _reasons(idea), "action_vals": action_vals,
+            "reopen_vals": json.dumps(
+                {"list_status": list_status, "domain": domain, "sort": sort,
+                 "week": week, "source": source}),
+            "today": datetime.date.today().isoformat(),
             "filters": {"list_status": list_status, "domain": domain, "sort": sort,
                         "week": week, "source": source}}
 
@@ -836,6 +843,127 @@ async def html_feedback(idea_id: int, request: Request):
         f'<div id="idea-detail" hx-swap-oob="true">{detail_html}</div>'
         f'<div id="idea-sidebar" hx-swap-oob="true">{sidebar_html}</div>')
     return HTMLResponse(resp)
+
+
+# ---- finish an idea (status -> done) + reopen (done -> building) ----
+
+def _validate_done_fields(*, product_url: str = "", completed_at: str = "",
+                          shipped_note: str = "") -> tuple[str, str, str]:
+    """Shared validation for the JSON and HTMX mark-done paths. product_url
+    must be http(s) if present; completed_at must be a YYYY-MM-DD date if
+    present. Returns the trimmed values."""
+    product_url = (product_url or "").strip()
+    completed_at = (completed_at or "").strip()
+    shipped_note = (shipped_note or "").strip()
+    if product_url and not product_url.startswith(("http://", "https://")):
+        raise HTTPException(400, "product_url must be an http(s) URL")
+    if completed_at:
+        try:
+            datetime.date.fromisoformat(completed_at)
+        except ValueError:
+            raise HTTPException(400, "completed_at must be YYYY-MM-DD")
+    return product_url, completed_at, shipped_note
+
+
+def _board_oob(conn, *, list_status: str, domain: str, sort: str, week: str,
+               source: str) -> HTMLResponse:
+    """Render the three out-of-band fragments (list, detail, sidebar) that
+    every HTMX write path returns so the board refreshes without a reload."""
+    env = templates.env
+    ideas = _query_ideas(conn, list_status, domain, week, sort, source)
+    next_idea = ideas[0] if ideas else None
+    list_html = env.get_template("_idea_list.html").render(
+        ideas=ideas, selected_id=next_idea["id"] if next_idea else None,
+        status=list_status, domain=domain, sort=sort, week=week)
+    detail_html = (env.get_template("_idea_detail.html").render(
+        _detail_ctx(next_idea, list_status, domain, sort, week, source))
+        if next_idea else '<p class="empty">Select an idea.</p>')
+    status_counts, week_counts = _sidebar_counts(conn)
+    sidebar_html = env.get_template("_idea_sidebar.html").render(
+        status_counts=status_counts, week_counts=week_counts,
+        active_status=list_status, active_week=week, domain=domain, sort=sort,
+        status=list_status)
+    return HTMLResponse(
+        f'<div id="idea-list" hx-swap-oob="true">{list_html}</div>'
+        f'<div id="idea-detail" hx-swap-oob="true">{detail_html}</div>'
+        f'<div id="idea-sidebar" hx-swap-oob="true">{sidebar_html}</div>')
+
+
+class DoneBody(BaseModel):
+    product_url: str = ""
+    completed_at: str = ""
+    shipped_note: str = ""
+
+
+@app.post("/api/ideas/{idea_id}/done")
+def mark_idea_done_api(idea_id: int, body: DoneBody, conn=Depends(get_conn)):
+    """Mark any idea done, capturing the finish info. Any status -> done."""
+    product_url, completed_at, shipped_note = _validate_done_fields(
+        product_url=body.product_url, completed_at=body.completed_at,
+        shipped_note=body.shipped_note)
+    try:
+        db.mark_idea_done(conn, idea_id, product_url=product_url,
+                          completed_at=completed_at, shipped_note=shipped_note)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "idea_id": idea_id, "status": "done"}
+
+
+@app.post("/api/ideas/{idea_id}/reopen")
+def reopen_idea_api(idea_id: int, conn=Depends(get_conn)):
+    """Move a done idea back to building (no new spec job)."""
+    try:
+        db.reopen_idea(conn, idea_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "idea_id": idea_id, "status": "building"}
+
+
+@app.post("/ideas/{idea_id}/done", response_class=HTMLResponse)
+async def done_idea_form(idea_id: int, request: Request):
+    form = await request.form()
+    list_status = str(form.get("list_status") or "new")
+    domain = str(form.get("domain") or "")
+    sort = str(form.get("sort") or "rank")
+    week = str(form.get("week") or "")
+    source = str(form.get("source") or "")
+    product_url, completed_at, shipped_note = _validate_done_fields(
+        product_url=str(form.get("product_url") or ""),
+        completed_at=str(form.get("completed_at") or ""),
+        shipped_note=str(form.get("shipped_note") or ""))
+
+    conn = db.connect()  # own connection: async handlers run on the event-loop thread
+    try:
+        try:
+            db.mark_idea_done(conn, idea_id, product_url=product_url,
+                              completed_at=completed_at, shipped_note=shipped_note)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return _board_oob(conn, list_status=list_status, domain=domain,
+                          sort=sort, week=week, source=source)
+    finally:
+        conn.close()
+
+
+@app.post("/ideas/{idea_id}/reopen", response_class=HTMLResponse)
+async def reopen_idea_form(idea_id: int, request: Request):
+    form = await request.form()
+    list_status = str(form.get("list_status") or "new")
+    domain = str(form.get("domain") or "")
+    sort = str(form.get("sort") or "rank")
+    week = str(form.get("week") or "")
+    source = str(form.get("source") or "")
+
+    conn = db.connect()  # own connection: async handlers run on the event-loop thread
+    try:
+        try:
+            db.reopen_idea(conn, idea_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return _board_oob(conn, list_status=list_status, domain=domain,
+                          sort=sort, week=week, source=source)
+    finally:
+        conn.close()
 
 
 @app.get("/api/trends/series")

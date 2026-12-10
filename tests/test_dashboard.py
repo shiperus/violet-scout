@@ -151,6 +151,83 @@ def test_building_enqueues_single_doc_job(client):
     assert n == 1
 
 
+def test_mark_done_json_api(client):
+    c, iid, _ = client
+    r = c.post(f"/api/ideas/{iid}/done",
+               json={"product_url": "https://cozy.example",
+                     "completed_at": "2026-12-10", "shipped_note": "MVP live"})
+    assert r.status_code == 200 and r.json()["status"] == "done"
+    conn = db.connect()
+    row = conn.execute("select status, product_url, completed_at, shipped_note "
+                       "from idea where id=?", (iid,)).fetchone()
+    conn.close()
+    assert row["status"] == "done"
+    assert row["product_url"] == "https://cozy.example"
+    assert row["completed_at"] == "2026-12-10"
+    assert row["shipped_note"] == "MVP live"
+
+
+def test_mark_done_validation(client):
+    c, iid, _ = client
+    # product_url must be http(s)
+    assert c.post(f"/api/ideas/{iid}/done",
+                  json={"product_url": "not-a-url"}).status_code == 400
+    # completed_at must be a date
+    assert c.post(f"/api/ideas/{iid}/done",
+                  json={"completed_at": "yesterday"}).status_code == 400
+    # missing idea
+    assert c.post("/api/ideas/99999/done", json={}).status_code == 400
+
+
+def test_mark_done_htmx_form(client):
+    c, iid, _ = client
+    r = c.post(f"/ideas/{iid}/done",
+               data={"product_url": "https://cozy.example", "completed_at": "2026-12-10",
+                     "shipped_note": "done!", "list_status": "new"})
+    assert r.status_code == 200
+    assert r.text.count("hx-swap-oob=") == 3
+    # the done idea left the 'new' list -> its title is gone from the list fragment
+    assert "Cozy Harvest" not in r.text
+    conn = db.connect()
+    status = conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"]
+    conn.close()
+    assert status == "done"
+
+
+def test_done_detail_renders_shipped_and_hides_actions(client):
+    c, iid, _ = client
+    assert c.post(f"/api/ideas/{iid}/done",
+                  json={"product_url": "https://cozy.example",
+                        "completed_at": "2026-12-10", "shipped_note": "MVP live"}).status_code == 200
+    frag = c.get(f"/ideas/{iid}/detail?list_status=done").text
+    assert "Shipped" in frag and "MVP live" in frag and "Visit project" in frag
+    assert "Reopen → Building" in frag
+    # no status action buttons / edit / done form for a done idea
+    assert ">Build</button>" not in frag
+    assert "Mark as done" not in frag
+    assert "Edit + rate" not in frag
+
+
+def test_reopen_done_to_building(client):
+    c, iid, _ = client
+    assert c.post(f"/api/ideas/{iid}/done", json={}).status_code == 200
+    # reopen: done -> building, no new doc job enqueued
+    r = c.post(f"/api/ideas/{iid}/reopen")
+    assert r.status_code == 200 and r.json()["status"] == "building"
+    conn = db.connect()
+    status = conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"]
+    n_jobs = conn.execute("select count(*) from doc_job where idea_id=?", (iid,)).fetchone()[0]
+    conn.close()
+    assert status == "building" and n_jobs == 0
+
+
+def test_reopen_requires_done(client):
+    c, iid, _ = client
+    # idea starts 'new' — reopen is only valid from done
+    assert c.post(f"/api/ideas/{iid}/reopen").status_code == 400
+    assert c.post("/api/ideas/99999/reopen").status_code == 400
+
+
 def test_spec_tab_read_and_regenerate(client):
     c, iid, _ = client
     conn = db.connect()
