@@ -50,13 +50,19 @@ def test_migration_applies_v2_and_preserves_rows(tmp_path):
 def test_migration_applies_v3(tmp_path):
     conn = _v1_conn(tmp_path)
     db.migrate(conn)
-    assert conn.execute("SELECT version FROM schema_version").fetchall()[-1]["version"] == 5
+    assert conn.execute("SELECT version FROM schema_version").fetchall()[-1]["version"] == 6
     assert {"doc_job", "idea_doc"} <= {r["name"] for r in
         conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     assert {"html"} <= {r["name"] for r in conn.execute("PRAGMA table_info(idea_doc)").fetchall()}
     # v5: idea.source (origin tag, backfilled 'llm')
     idea_cols = {r["name"] for r in conn.execute("PRAGMA table_info(idea)").fetchall()}
     assert "source" in idea_cols
+    # v6: idea.status accepts 'done' + finish-capture columns
+    assert {"product_url", "completed_at", "shipped_note"} <= idea_cols
+    conn.execute("INSERT INTO report (report_date, summary_md, raw_json, created_at) "
+                 "VALUES ('2026-01-01', 's', '{}', 1)")
+    conn.execute("INSERT INTO idea (report_id, title, domain, pitch, evidence, status) "
+                 "VALUES (1, 't', 'game', 'p', '[]', 'done')")
     conn.close()
 
 
@@ -64,5 +70,5 @@ def test_migration_is_idempotent(tmp_path):
     conn = _v1_conn(tmp_path)
     db.migrate(conn)
     db.migrate(conn)  # second run must be a no-op
-    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 5
     conn.close()

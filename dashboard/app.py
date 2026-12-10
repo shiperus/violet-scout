@@ -144,7 +144,7 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["fromjson"] = json.loads
 templates.env.filters["pct"] = pct
 
-VALID_STATUS = {"new", "liked", "rejected", "building", "archived"}
+VALID_STATUS = {"new", "liked", "rejected", "building", "archived", "done"}
 
 
 def get_conn():
