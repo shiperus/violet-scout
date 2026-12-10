@@ -48,6 +48,10 @@ TS_PUBLIC_URL = os.environ.get("TS_PUBLIC_URL", "http://127.0.0.1:8080")
 SPEC_TMP = Path(os.environ.get("TS_SPEC_TMP", "/tmp/spec"))
 SPECS_DIR = Path(os.environ.get("TS_SPECS_DIR", str(REPO_ROOT / "data" / "specs")))
 
+# v6 portfolio export: where bin/export_portfolio.py writes portfolio.json and
+# the copied spec HTML files. A self-contained folder you can upload anywhere.
+PORTFOLIO_OUT = env_path("TS_PORTFOLIO_OUT", str(REPO_ROOT / "data" / "export"))
+
 ###############################################################################
 # Per-source request budget (anti-hammer guard, per run)
 ###############################################################################
