@@ -4,7 +4,7 @@ Usage: python3 bin/ingest.py /tmp/report.json [--trends /tmp/trends.json]
 
 Checks, in order (a failure exits non-zero with an actionable message):
   1. JSON parses and matches schema/report.schema.json (jsonschema), ideas are
-     exactly 10 with 5 per domain.
+     exactly 6 with 3 per domain.
   2. Every idea `evidence` ref exists in this week's trends.json.
   3. No idea title is a near-duplicate (Levenshtein ratio > 0.85) of the last
      8 weeks' ideas.
@@ -68,11 +68,11 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
     except jsonschema.ValidationError as exc:
         raise IngestError(f"schema: {list(exc.path) or '<root>'}: {exc.message}")
 
-    # Exactly 10 ideas, 5 per domain.
+    # Exactly 6 ideas, 3 per domain.
     games = sum(1 for i in report["ideas"] if i["domain"] == "game")
     apps = sum(1 for i in report["ideas"] if i["domain"] == "app")
-    if games != 5 or apps != 5:
-        raise IngestError(f"ideas must be exactly 5 game + 5 app (got {games} game, {apps} app)")
+    if games != 3 or apps != 3:
+        raise IngestError(f"ideas must be exactly 3 game + 3 app (got {games} game, {apps} app)")
 
     # 2. Evidence refs exist in this week's trends.json.
     refs = _collect_refs(trends)
@@ -91,12 +91,12 @@ def validate_report(report: dict, trends: dict, recent_titles: list[str]) -> Non
                 f"ideas[{i}].evidence: needs at least 1 ref from rising_categories, "
                 f"new_categories or complaint_clusters (got: {', '.join(idea['evidence'])})")
 
-    # 5. Ranking: within each domain, ranks are exactly 1..5 with no ties.
+    # 5. Ranking: within each domain, ranks are exactly 1..3 with no ties.
     for domain in ("game", "app"):
         ranks = sorted(i["rank"] for i in report["ideas"] if i["domain"] == domain)
-        if ranks != [1, 2, 3, 4, 5]:
+        if ranks != [1, 2, 3]:
             raise IngestError(
-                f"{domain} ideas: ranks must be exactly [1,2,3,4,5] (got {ranks})")
+                f"{domain} ideas: ranks must be exactly [1,2,3] (got {ranks})")
 
     # 6. Score spread: within each domain, each dimension uses >= 3 distinct values.
     for domain in ("game", "app"):
@@ -126,7 +126,7 @@ def telegram_digest(report: dict, trends: dict) -> str:
         lines.append(f"• {t['name']} ({t['domain']}) {pct}{why}")
     lines.append("")
     lines.append("Top ideas")
-    for n, idea in enumerate(report["ideas"][:5], start=1):
+    for n, idea in enumerate(report["ideas"][:3], start=1):
         s = idea["scores"]
         lines.append(f"{n}. {idea['title']} ({idea['domain']}) · "
                      f"D{s['demand']} G{s['gap']} F{s['feasibility']} · ~{idea['mvp_weeks']} wk")

@@ -34,8 +34,8 @@
     },
     "ideas": {
       "type": "array",
-      "minItems": 10,
-      "maxItems": 10,
+      "minItems": 6,
+      "maxItems": 6,
       "items": {
         "type": "object",
         "required": ["title", "domain", "pitch", "evidence", "rank", "scores", "score_reasons", "mvp_weeks"],
@@ -48,7 +48,7 @@
             "minItems": 2,
             "items": { "type": "string" }
           },
-          "rank": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "rank": { "type": "integer", "minimum": 1, "maximum": 3 },
           "scores": {
             "type": "object",
             "required": ["demand", "gap", "feasibility"],

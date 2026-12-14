@@ -34,20 +34,18 @@ def _idea(domain, n, evidence, scoring):
     }
 
 
-# Ranks 1..5 per domain; scores chosen so each dimension spans >= 3 distinct
-# values (demand {3,4,5}, gap {2,3,4}, feasibility {3,4,5}).
+# Ranks 1..3 per domain; scores chosen so each dimension spans >= 3 distinct
+# values (demand {5,4,3}, gap {4,3,2}, feasibility {3,5,4}).
 _DOMAIN_SCORING = [
     (1, {"demand": 5, "gap": 4, "feasibility": 3}),
     (2, {"demand": 4, "gap": 3, "feasibility": 5}),
-    (3, {"demand": 4, "gap": 3, "feasibility": 5}),
-    (4, {"demand": 3, "gap": 2, "feasibility": 4}),
-    (5, {"demand": 3, "gap": 2, "feasibility": 4}),
+    (3, {"demand": 3, "gap": 2, "feasibility": 4}),
 ]
 
 
 def _valid_report(evidence):
-    games = [_idea("game", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(5)]
-    apps = [_idea("app", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(5)]
+    games = [_idea("game", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(3)]
+    apps = [_idea("app", i + 1, evidence, _DOMAIN_SCORING[i]) for i in range(3)]
     return {
         "report_date": "2026-12-07",
         "summary_md": "A solid overview of the week's movements in games and apps.",
@@ -76,7 +74,7 @@ def test_ingest_valid_report(tmp_path, monkeypatch, capsys):
 
     conn = db.connect()
     assert conn.execute("select count(*) from report").fetchone()[0] == 1
-    assert conn.execute("select count(*) from idea").fetchone()[0] == 10
+    assert conn.execute("select count(*) from idea").fetchone()[0] == 6
     assert conn.execute("select count(*) from trend").fetchone()[0] == 1
     row = conn.execute("select job,status from run_log where job='scout:weekly'").fetchone()
     assert (row["job"], row["status"]) == ("scout:weekly", "ok")
@@ -163,22 +161,22 @@ def test_ingest_rejects_duplicate_ranks(tmp_path, monkeypatch, capsys):
     rc = ingest.ingest(report, _trends())
     assert rc == 1
     out = capsys.readouterr().out
-    assert "ranks must be exactly [1,2,3,4,5]" in out
+    assert "ranks must be exactly [1,2,3]" in out
 
 
 def test_ingest_rejects_unbalanced_domains(tmp_path, monkeypatch, capsys):
     _db(tmp_path, monkeypatch)
-    # 10 game, 0 app → pass schema (10 ideas) but fail domain balance.
-    # (duplicate the 5 game ideas; the balance check runs before the ranking
+    # 6 game, 0 app → pass schema (6 ideas) but fail domain balance.
+    # (duplicate the 3 game ideas; the balance check runs before the ranking
     #  check, so the duplicated ranks never get reached.)
     report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
     games = [i for i in report["ideas"] if i["domain"] == "game"]
     report["ideas"] = games + games
-    assert len(report["ideas"]) == 10 and all(i["domain"] == "game" for i in report["ideas"])
+    assert len(report["ideas"]) == 6 and all(i["domain"] == "game" for i in report["ideas"])
     rc = ingest.ingest(report, _trends())
     assert rc == 1
     out = capsys.readouterr().out
-    assert "exactly 5 game + 5 app" in out
+    assert "exactly 3 game + 3 app" in out
     conn = db.connect()
     assert conn.execute("select count(*) from report").fetchone()[0] == 0
     conn.close()
@@ -186,14 +184,14 @@ def test_ingest_rejects_unbalanced_domains(tmp_path, monkeypatch, capsys):
 
 def test_ingest_schema_and_domain_rules(tmp_path, monkeypatch, capsys):
     _db(tmp_path, monkeypatch)
-    # 6 games 4 apps → fail domain balance even if schema passes.
+    # 4 game, 2 app → fail domain balance even if schema passes.
     report = _valid_report(["steam:100", "gplay-cat:PRODUCTIVITY"])
     report["ideas"].append(
-        _idea("game", "extra", ["steam:100", "gplay-cat:PRODUCTIVITY"], _DOMAIN_SCORING[4]))
-    del report["ideas"][5]  # remove one app → 6 game, 4 app
+        _idea("game", "extra", ["steam:100", "gplay-cat:PRODUCTIVITY"], _DOMAIN_SCORING[2]))
+    del report["ideas"][4]  # remove one app → 4 game, 2 app
     rc = ingest.ingest(report, _trends())
     assert rc == 1
-    assert "exactly 5 game + 5 app" in capsys.readouterr().out
+    assert "exactly 3 game + 3 app" in capsys.readouterr().out
 
     # Schema violation: score > 5.
     _db(tmp_path, monkeypatch)  # fresh DB to avoid dup report_date conflicts

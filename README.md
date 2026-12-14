@@ -8,7 +8,7 @@ to build, and shows everything on a local dashboard.
 - **Collect** — Steam (top sellers + tag watchlist), Google Play (charts +
   low-star reviews), HN Algolia (Ask/Show HN). No credentials required.
 - **Synthesize** — a weekly run computes 7-day deltas (`trends.json`) and an LLM
-  agent writes a validated report: 5 game + 5 app ideas, each ranked, scored
+  agent writes a validated report: 3 game + 3 app ideas, each ranked, scored
   (demand/gap/feasibility) with reasons, and citing real evidence.
 - **Spec** — move an idea to **Building** and a technical design doc
   (Godot/C# or Kotlin/Compose) is generated in the background and shown in the
@@ -20,7 +20,7 @@ to build, and shows everything on a local dashboard.
 
 - Hybrid **Steam tag watchlist**: pinned tags always tracked + tags discovered
   from top sellers, kept for 28 days.
-- Strong **validation** before anything hits the DB: ideas must be 5 game + 5
+- Strong **validation** before anything hits the DB: ideas must be 3 game + 3
   app, ranks unique per domain, each score dimension uses ≥3 distinct values,
   every idea cites ≥1 category/cluster-level ref, no near-duplicate titles.
 - **Spec generation** queue + worker: job dedup, 10-min dispatcher through a
@@ -44,7 +44,7 @@ consumers read; no component calls another directly.
                         │        ▲                                    │
                         │        │ trends.json (7-day deltas)          │
                         │  Hermes weekly skill (LLM) ──► ingest.py ────┤
-                        │  trends.py → agent writes 10 ideas → validates │
+                        │  trends.py → agent writes 6 ideas → validates │
                         │  → inserts → digest                          │
                         └─────────────────────────────────────────────┘
 
