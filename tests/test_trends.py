@@ -131,3 +131,67 @@ def test_trends_empty_db_fails(tmp_path):
         raise AssertionError("should have raised SystemExit for no data")
     except SystemExit:
         pass
+
+
+def test_new_entrants_interleave_gplay_and_steam(tmp_path):
+    """Play's rank-1 search rows must not eat the whole new_entrants cap;
+    Steam new-release ranks get their share via round-robin."""
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    new = NOW
+    snaps = []
+    for i in range(20):  # 20 gplay apps all at search rank 1
+        snaps.append(_mk(f"g{i}", "rank", 1, new, "Productivity", "gplay", "app"))
+    for i in range(1, 21):  # steam new releases at real ranks 1..20
+        snaps.append(_mk(str(4000 + i), "new_release_rank", i, new, None, "steam", "game"))
+    db.insert_snapshots(conn, snaps)
+    conn.close()
+
+    data = trends.TrendComputer(db.connect(tmp_path / "t.db"), days=7).compute()
+    refs = [e["ref"] for e in data["new_entrants"]]
+    assert any(r.startswith("steam:") for r in refs), "steam got crowded out of new_entrants"
+    assert any(r.startswith("gplay:") for r in refs)
+    assert len(refs) <= trends.CAP_ENTRANTS
+
+
+def test_new_categories_include_steam_tags(tmp_path):
+    """Steam tags must reach new_categories even though their tag_items value
+    is a 0/1 pool-presence flag, not a game count."""
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    new = NOW
+    two_days = NOW - 2 * DAY
+    snaps = []
+    # 10 gplay categories with 10 apps each (items=10 each)
+    for i in range(10):
+        for j in range(10):
+            snaps.append(_mk(f"{i}_{j}", "installs", 1000, new, f"Cat{i}", "gplay", "app"))
+    # 8 fresh steam tags (tag-presence rows)
+    for tag in ["sandbox", "crafting", "cute", "base-building", "mining",
+                "open world", "management", "resource management"]:
+        snaps.append(_mk(f"tag:{tag}", "tag_items", 1, two_days, tag, "steam", "game"))
+    db.insert_snapshots(conn, snaps)
+    conn.close()
+
+    data = trends.TrendComputer(db.connect(tmp_path / "t.db"), days=7).compute()
+    refs = {c["ref"] for c in data["new_categories"]}
+    assert any(r.startswith("steam-tag:") for r in refs), "no steam tags in new_categories"
+    assert any(r.startswith("gplay-cat:") for r in refs)
+
+
+def test_rising_categories_include_steam_tag_items(tmp_path):
+    """A mature Steam tag's pool presence (tag_items 0 -> 1) can rise as a
+    category, but must never leak into rising_items as a fake game."""
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    old, new = NOW - 8 * DAY, NOW
+    db.insert_snapshots(conn, [
+        _mk("tag:cozy", "tag_items", 0, old, "cozy", "steam", "game"),
+        _mk("tag:cozy", "tag_items", 1, new, "cozy", "steam", "game"),
+    ])
+    conn.close()
+
+    data = trends.TrendComputer(db.connect(tmp_path / "t.db"), days=7).compute()
+    cats = {c["ref"]: c for c in data["rising_categories"]}
+    assert "steam-tag:cozy" in cats
+    assert all(not r["ref"].startswith("steam:tag:") for r in data["rising_items"])

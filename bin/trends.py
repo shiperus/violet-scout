@@ -195,7 +195,14 @@ class TrendComputer:
         old = self.older()
         agg: dict[tuple, dict] = {}
         for r in self.latest():
-            if r["metric"] not in DELTA_METRICS or not r["category"] or r["source"] == "hn":
+            if not r["category"] or r["source"] == "hn":
+                continue
+            # Steam tag pool rows (metric tag_items, 0/1 presence in the top
+            # pool) are category-level signals. They are allowed here but are
+            # deliberately NOT in DELTA_METRICS, so rising_items never lists a
+            # fake "steam:tag:cozy" item.
+            if r["metric"] not in DELTA_METRICS and not (
+                    r["source"] == "steam" and r["metric"] == "tag_items"):
                 continue
             o = old.get((r["source"], r["item_id"], r["metric"]))
             c = change(r["metric"], o, r["value"])
@@ -225,33 +232,83 @@ class TrendComputer:
                GROUP BY source, category""").fetchall()
         return {(r["source"], r["category"]): r["first"] for r in rows}
 
+    def _latest_tag_items(self, source: str, category: str) -> int:
+        """Latest tag_items value for a tag (Steam tags are stored as
+        item_id='tag:<name>'; the value is how many games in the current top
+        pool carry the tag — usually 0 or 1)."""
+        row = self.conn.execute(
+            """SELECT value FROM snapshot
+               WHERE source=? AND metric='tag_items' AND category=?
+               ORDER BY captured_at DESC LIMIT 1""",
+            (source, category)).fetchone()
+        return int(row[0]) if row else 0
+
+    @staticmethod
+    def _interleave(by_source: dict[str, list[dict]], cap: int) -> list[dict]:
+        """Merge per-source lists round-robin so one source can't fill the cap
+        and crowd the others out (Play's rank-1 rows vs Steam's real ranks)."""
+        sources = sorted(by_source)
+        out: list[dict] = []
+        idx = {s: 0 for s in sources}
+        while len(out) < cap:
+            added = False
+            for s in sources:
+                if idx[s] < len(by_source[s]):
+                    out.append(by_source[s][idx[s]])
+                    idx[s] += 1
+                    added = True
+                    if len(out) >= cap:
+                        break
+            if not added:
+                break
+        return out
+
     def new_categories(self) -> list[dict]:
-        """Categories/tags with <7 days of history.
+        """Categories/tags with <7 days of history, per source.
 
         Anything whose first observation falls in the window (<7 days old) gets
         NO change_7d and is listed here instead of rising_categories — a newly
-        tracked tag must not report a fake +900%.
+        tracked tag must not report a fake +900%.  The cap is interleaved
+        across sources so Steam tags (whose tag_items value is a 0/1 pool
+        presence flag, not a game count) can't be crowded out by Play
+        categories; Steam sorts by discovery recency, gplay by item count.
         """
         first = self.category_first_seen()
-        seen = {(r["source"], r["category"])
-                for r in self.latest() if r["category"] and r["source"] != "hn"}
-        out = []
-        for source, category in sorted(seen):
-            fs = first.get((source, category))
+        by_source: dict[str, dict[str, int]] = {}
+        for r in self.latest():
+            if not r["category"] or r["source"] == "hn":
+                continue
+            fs = first.get((r["source"], r["category"]))
             if fs is None or fs < self.window_start:
                 continue  # has >=7 days of history → rising_categories territory
-            n = self.conn.execute(
-                """SELECT COUNT(DISTINCT item_id) FROM snapshot
-                   WHERE source=? AND category=? AND captured_at>=?""",
-                (source, category, self.window_start)).fetchone()[0]
-            out.append({
-                "ref": category_ref(source, category),
-                "domain": "game" if source == "steam" else "app",
-                "first_seen": date_str(fs),
-                "items": n,
-            })
-        out.sort(key=lambda c: c["items"], reverse=True)
-        return out[:CAP_NEW_CATEGORIES]
+            by_source.setdefault(r["source"], {})[r["category"]] = fs
+
+        per_source: dict[str, list[dict]] = {}
+        for source, cats in by_source.items():
+            items = []
+            for category, fs in cats.items():
+                if source == "steam":
+                    n = self._latest_tag_items(source, category)
+                    if n <= 0:
+                        continue  # tag tracked but absent from the top pool → no signal
+                else:
+                    n = self.conn.execute(
+                        """SELECT COUNT(DISTINCT item_id) FROM snapshot
+                           WHERE source=? AND category=? AND captured_at>=?""",
+                        (source, category, self.window_start)).fetchone()[0]
+                items.append({
+                    "ref": category_ref(source, category),
+                    "domain": "game" if source == "steam" else "app",
+                    "first_seen": date_str(fs),
+                    "items": n,
+                })
+            if source == "steam":
+                # tag_items value is tiny (0/1); discovery recency is the signal
+                items.sort(key=lambda c: (c["first_seen"], c["items"]), reverse=True)
+            else:
+                items.sort(key=lambda c: c["items"], reverse=True)
+            per_source[source] = items
+        return self._interleave(per_source, CAP_NEW_CATEGORIES)
 
     def new_entrants(self) -> list[dict]:
         first_seen = {}
@@ -259,25 +316,28 @@ class TrendComputer:
                 """SELECT source,item_id,MIN(captured_at) first FROM snapshot
                    GROUP BY 1,2""").fetchall():
             first_seen[(r["source"], r["item_id"])] = r["first"]
-        out = []
+        by_source: dict[str, list[dict]] = {}
         for r in self.latest():
             key = (r["source"], r["item_id"])
             first = first_seen.get(key)
             if first and first >= self.window_start and r["metric"] in ("rank", "new_release_rank"):
-                out.append({
+                by_source.setdefault(r["source"], []).append({
                     "ref": item_ref(*key),
                     "name": r["name"] or r["item_id"],
                     "rank": int(r["value"]),
                 })
-        # dedupe
-        seen = set()
-        uniq = []
-        for e in out:
-            if e["ref"] not in seen:
-                seen.add(e["ref"])
-                uniq.append(e)
-        uniq.sort(key=lambda e: e["rank"])
-        return uniq[:CAP_ENTRANTS]
+        # dedupe + sort per source, then interleave so one source (Play's many
+        # rank-1 search rows) can't eat the whole cap before Steam is compared.
+        for src, entries in by_source.items():
+            seen: set[str] = set()
+            uniq = []
+            for e in entries:
+                if e["ref"] not in seen:
+                    seen.add(e["ref"])
+                    uniq.append(e)
+            uniq.sort(key=lambda e: e["rank"])
+            by_source[src] = uniq
+        return self._interleave(by_source, CAP_ENTRANTS)
 
     def complaint_clusters(self) -> list[dict]:
         # category isn't on the complaint row; derive it from the item's chart snapshot.
