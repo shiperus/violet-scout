@@ -25,6 +25,13 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
    - At least 1 of those refs must be from `rising_categories`, `new_categories`
      or `complaint_clusters`. Chart entries alone (rising_items/new_entrants)
      are not evidence of demand or a gap.
+   - Ground each idea in a concrete product too: whenever a suitable item ref
+     exists (`steam:<appid>` or `gplay:<package>` from `rising_items` /
+     `new_entrants` — e.g. the chart leader a complaint cluster points at, or a
+     rising game in that tag), cite it alongside the category/cluster ref. An
+     evidence array made only of category refs reads as ungrounded. If no
+     suitable item exists this week, category refs alone are acceptable —
+     never invent an item ref.
    - Do not repeat or lightly reword anything in `memory.recent_idea_titles`.
    - Lean toward themes in `memory.liked` and away from `memory.rejected`.
    - Feasible for one developer: Godot/C# for games, Kotlin/Android for apps.

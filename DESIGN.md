@@ -149,7 +149,9 @@ Key entities and contracts:
 `gplay-cat:<cat>#<term>` / `hn-cat:…#<term>` for complaint clusters. `ingest.py`
 rejects any idea whose evidence isn't in that week's `trends.json`, and requires at
 least one ref from `rising_categories`/`new_categories`/`complaint_clusters`
-(evidence-strength rule).
+(evidence-strength rule). The weekly skill prompt additionally asks for a concrete
+item ref (`steam:<appid>`/`gplay:<package>`) beside the category ref when a suitable
+one exists — a preference, not a validation rule.
 
 **trends.json caps** (keeps the LLM prompt ≈8k tokens): 30 rising items, 15 rising
 categories, 10 new categories, 15 new entrants, 20 complaint clusters. Items/categories
