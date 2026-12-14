@@ -49,3 +49,10 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
    and stop; the error is already logged.
 6. Reply with `spec <job_id>: done` (or `spec <job_id>: failed`). No Telegram
    message; the dashboard Spec tab and Run health show the result.
+
+The same section shape (brief / concept+scope / market context / architecture /
+data / screens+UX / tech choices / milestones / testing / risks+open questions /
+sources) generalizes to a **tool-level technical design doc** for the pipeline
+itself — used for Violet Scout (`DESIGN.md` in the repo root, "the technical doc
+for Violet Scout"): each section then describes the tool, not
+an idea, and Market-context becomes the signal-source table.
