@@ -61,6 +61,8 @@ flowchart TD
 erDiagram
     GAME ||--|| SAVE : has
 ```
+## Deep dive
+{_big('deep')}
 ## Screens and UX
 
 ```mermaid
@@ -69,10 +71,16 @@ flowchart LR
 ```
 ## Tech choices
 {_big('tech')}
+## Non-functional targets
+{_big('targets')}
+## Alternatives considered
+{_big('alt')}
 ## Milestones
 {_big('miles')}
 ## Testing
 {_big('test')}
+## Failure behavior
+{_big('fails')}
 ## Risks and open questions
 {_big('risk')}
 ## Sources
@@ -125,6 +133,14 @@ def test_spec_rejects_missing_architecture(tmp_path, monkeypatch, capsys):
     _write_files(tmp_path, jid, md, _decisions())
     assert spec_ingest.ingest(jid) == 1
     assert "missing section: ## Architecture" in capsys.readouterr().out
+
+
+def test_spec_rejects_missing_quality_section(tmp_path, monkeypatch, capsys):
+    _, jid = _seed(tmp_path, monkeypatch)
+    md = _markdown().replace("\n## Deep dive\n", "\n")  # quality sections are required too
+    _write_files(tmp_path, jid, md, _decisions())
+    assert spec_ingest.ingest(jid) == 1
+    assert "missing section: ## Deep dive" in capsys.readouterr().out
 
 
 def test_spec_rejects_bad_decisions(tmp_path, monkeypatch, capsys):

@@ -38,8 +38,9 @@ SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
 DECISIONS_SCHEMA = json.loads((SCHEMA_DIR / "decisions.schema.json").read_text())
 
 REQUIRED_SECTIONS = [
-    "Concept and scope", "Market context", "Architecture", "Data",
-    "Screens and UX", "Tech choices", "Milestones", "Testing",
+    "Concept and scope", "Market context", "Architecture", "Data", "Deep dive",
+    "Screens and UX", "Tech choices", "Non-functional targets",
+    "Alternatives considered", "Milestones", "Testing", "Failure behavior",
     "Risks and open questions", "Sources",
 ]
 MIN_SECTION_WORDS = 40

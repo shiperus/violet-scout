@@ -43,6 +43,14 @@ erDiagram
     SAVE ||--|{ LEVEL_PROGRESS : contains
 ```
 
+## Deep dive
+
+_Replace with ONE deep dive into the single trickiest logic of this design —
+name it (e.g. "daily pack selection", "save during suspend", "date-seeded
+pick") and include a Mermaid `sequenceDiagram` or `flowchart` that covers the
+edge cases an agent would most likely get wrong (timezone/day boundary, pool
+exhaustion, caps, clock changes). Prose alone is not enough — draw the flow._
+
 ## Screens and UX
 
 ```mermaid
@@ -57,6 +65,20 @@ flowchart LR
 
 _Replace with: Godot version, C# specifics, addons, export targets, and why._
 
+## Non-functional targets
+
+_Replace with a table of MEASURABLE targets an agent can check itself against,
+e.g. Area | Target — cold start (<2s on the Pi), APK size (<40MB), frame rate
+(60fps in the quiz screen), peak memory, battery/network, min SDK/devices. If a
+number can't be known yet, give the reasoning and a placeholder requirement —
+never omit the row._
+
+## Alternatives considered
+
+_Replace with a table of rejected options (3+ rows): Option | Why rejected —
+e.g. Godot vs Flutter, JSON vs SQLite for content, ads vs no ads at launch.
+This stops an agent "improving" a decided choice on its own later._
+
 ## Milestones
 
 _Replace with phased milestones (prototype -> vertical slice -> release), each
@@ -65,6 +87,13 @@ with an exit criterion._
 ## Testing
 
 _Replace with: GdUnit / C# unit tests, playtest checklist._
+
+## Failure behavior
+
+_Replace with a small table in one place: Error | Detection | Fallback
+behavior — e.g. corrupt save file, ad fails to load, invalid/missing pack,
+date rollover mid-session, connection lost. Every realistic failure and what
+the app does; nothing is left to agent improvisation._
 
 ## Risks and open questions
 

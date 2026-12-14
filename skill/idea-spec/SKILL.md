@@ -30,6 +30,23 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
    - Every decision in decisions.json must appear in the doc; never contradict it.
    - Architecture and Data each need at least one Mermaid diagram (keep them
      `flowchart TD`/`erDiagram`, under 30 content lines, balanced brackets).
+   - Every required `##` section needs >= 40 words or a Mermaid diagram
+     (spec_ingest enforces it). That includes the four quality sections —
+     fill them with real content, never leave the template placeholder:
+   - `## Non-functional targets`: a table of MEASURABLE targets an agent can
+     check itself against (cold start, APK size, frame rate, peak memory,
+     battery/network, min SDK/devices). If a number can't be known yet, give
+     the reasoning and a placeholder requirement; never omit the row.
+   - `## Alternatives considered`: at least 3 concrete rejected options with
+     reasons (engine, storage, ads/ads-free, …) so an agent can't silently
+     "improve" a decided choice later.
+   - `## Deep dive`: pick the ONE trickiest logic, name it in the section
+     body, and include a Mermaid `sequenceDiagram` or `flowchart` covering the
+     edge cases most likely to be gotten wrong (timezone/day boundary, pool
+     exhaustion, caps, clock changes). Prose alone does not satisfy this.
+   - `## Failure behavior`: a small Error | Detection | Fallback table (corrupt
+     save, ad fails to load, invalid pack, missing network, date rollover …),
+     one place that says what the app does when things break.
    - Mark anything you're unsure of as an open question instead of guessing.
    - Cite research URLs in the Sources section.
 

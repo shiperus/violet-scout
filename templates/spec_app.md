@@ -40,6 +40,14 @@ erDiagram
     ITEM ||--o{ SETTING : has
 ```
 
+## Deep dive
+
+_Replace with ONE deep dive into the single trickiest logic of this design —
+name it (e.g. "offline sync", "date-seeded daily pick", "reconnect backoff")
+and include a Mermaid `sequenceDiagram` or `flowchart` that covers the edge
+cases an agent would most likely get wrong (timezone/day boundary, pool
+exhaustion, caps, clock changes). Prose alone is not enough — draw the flow._
+
 ## Screens and UX
 
 ```mermaid
@@ -53,6 +61,20 @@ flowchart LR
 
 _Replace with: Compose, Hilt, libraries, min SDK, targetSdk, and why._
 
+## Non-functional targets
+
+_Replace with a table of MEASURABLE targets an agent can check itself against,
+e.g. Area | Target — cold start (<2s), APK size (<40MB), frame rate (60fps in
+the main flow), peak memory, battery/network, min SDK/devices. If a number
+can't be known yet, give the reasoning and a placeholder requirement — never
+omit the row._
+
+## Alternatives considered
+
+_Replace with a table of rejected options (3+ rows): Option | Why rejected —
+e.g. Compose vs XML Views, Room vs SQLDelight, prebuilt CI vs scripted
+release. This stops an agent "improving" a decided choice on its own later._
+
 ## Milestones
 
 _Replace with phased milestones (MVP -> beta -> release), each with an exit
@@ -61,6 +83,13 @@ criterion._
 ## Testing
 
 _Replace with: unit tests, Compose UI tests, manual checklist._
+
+## Failure behavior
+
+_Replace with a small table in one place: Error | Detection | Fallback
+behavior — e.g. corrupt database, API key invalid, missing network,
+date rollover mid-session. Every realistic failure and what the app does;
+nothing is left to agent improvisation._
 
 ## Risks and open questions
 
