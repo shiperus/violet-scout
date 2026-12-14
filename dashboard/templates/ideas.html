@@ -114,14 +114,26 @@
     if (rs[next]) { current = parseInt(rs[next].dataset.id, 10); loadDetail(current); }
   }
   // Keep the JS selection in sync when a row is clicked (row clicks only ever
-  // load the detail — they never mutate status).
-  document.getElementById('idea-list').addEventListener('click', function (e) {
-    var row = e.target.closest('.row');
+  // load the detail — they never mutate status). Bind on document.body, NOT
+  // on #idea-list: rate actions (Like/Reject/…) swap the ENTIRE #idea-list
+  // node via an hx-swap-oob response, which destroys a listener attached to
+  // the old node — the highlight would freeze after the first action.
+  document.body.addEventListener('click', function (e) {
+    var row = e.target.closest('#idea-list .row');
     if (!row) return;
     current = parseInt(row.dataset.id, 10);
     document.querySelectorAll('#idea-list .row').forEach(function (r) {
       r.classList.toggle('selected', r === row);
     });
+  });
+  // After any list swap (e.g. the OOB response after an action auto-selects
+  // the next idea), keep `current` in sync with the server's selection so
+  // keyboard navigation (j/k) still works from the auto-selected row.
+  document.body.addEventListener('htmx:afterSwap', function (e) {
+    if (e.target && e.target.id === 'idea-list') {
+      var sel = e.target.querySelector('.row.selected');
+      if (sel) current = parseInt(sel.dataset.id, 10);
+    }
   });
   function act(status) {
     if (!current) return;
