@@ -220,6 +220,12 @@ canvas.spark { display: block; }
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
   padding: 16px 18px; margin-bottom: 16px;
 }
+/* The `hidden` attribute must win over display:flex form rules (the
+   Edit+rate / Mark-as-done panels and any toggle form). Without this,
+   .new-idea-form's display:flex keeps hidden forms permanently visible
+   and their toggles appear dead. */
+[hidden] { display: none !important; }
+
 .new-idea-form { display: flex; flex-direction: column; gap: 10px; }
 .new-idea-form .nif-row { display: flex; gap: 14px; flex-wrap: wrap; }
 .new-idea-form .nif-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; }
