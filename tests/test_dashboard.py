@@ -502,7 +502,7 @@ def test_edit_idea_form_htmx(client):
     iid = r.json()["idea_id"]
     resp = c.post(f"/ideas/{iid}/edit", data={
         "title": "FormEdited", "domain": "app", "pitch": "q",
-        "evidence": '["hn:1"]', "mvp_weeks": "7",
+        "evidence": '["steam:1"]', "mvp_weeks": "7",
         "score_demand": "3", "score_gap": "4", "score_feasibility": "2",
         "list_status": "new", "sort": "rank", "week": "", "source": ""})
     assert resp.status_code == 200
@@ -514,7 +514,7 @@ def test_edit_idea_form_htmx(client):
         "score_feasibility from idea where id=?", (iid,)).fetchone()
     conn.close()
     assert row["title"] == "FormEdited" and row["domain"] == "app"
-    assert row["evidence"] == '["hn:1"]' and row["mvp_weeks"] == 7
+    assert row["evidence"] == '["steam:1"]' and row["mvp_weeks"] == 7
     assert (row["score_demand"], row["score_gap"], row["score_feasibility"]) == (3, 4, 2)
 
 

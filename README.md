@@ -8,7 +8,7 @@ build, and shows everything on a local dashboard.
 ![Violet Scout dashboard](docs/trend-scout-recording-2026-12-25.gif)
 
 - **Collect** — Steam (top sellers + tag watchlist), Google Play (charts +
-  low-star reviews), Hacker News (Ask/Show HN). No credentials required.
+  low-star reviews). No credentials required.
 - **Synthesize** — a weekly run computes 7-day deltas and an LLM agent writes
   a validated report: 3 game + 3 app ideas, each ranked, scored
   (demand/gap/feasibility) with reasons, citing real evidence.
@@ -49,10 +49,10 @@ component calls another directly.
 ```text
                         ┌─────────────────────────────────────────────┐
  Steam ─┐               │                                             │
- Play  ─┼──► collectors ─► SQLite data/trends.db (WAL) ─► dashboard ──┤
- HN    ─┘    (no LLM,    │  snapshots / complaints / reports / ideas /  │
-             budgeted,   │  feedback / run_log                        │
-             6h cron)    │                                             │
+ Play  ─┴──► collectors ─► SQLite data/trends.db (WAL) ─► dashboard ──┤
+        (no LLM,        │  snapshots / complaints / reports / ideas /  │
+        budgeted,       │  feedback / run_log                        │
+        6h cron)        │                                             │
                         │        ▲                                    │
                         │        │ trends.json (7-day deltas)          │
                         │  Hermes weekly skill (LLM) ──► ingest.py ────┤
@@ -104,7 +104,7 @@ Hermes (through the skills) writes validated reports and specs.
 
 ```
 bin/           collect_all, trends, ingest, stale_check, spec_{context,dispatch,ingest}
-collectors/    base + steam + gplay + hn (one module, shared interface)
+collectors/    base + steam + gplay (one module, shared interface)
 dashboard/     FastAPI app + Jinja2/HTMX templates + static
 schema/        db.sql, report.schema.json, decisions.schema.json, migrations/
 templates/     spec_game.md / spec_app.md (stack chosen per idea)
