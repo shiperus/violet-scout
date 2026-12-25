@@ -455,6 +455,20 @@ def test_trends_page_shows_sample_ref(client):
     assert "items of dict" not in html
     assert "<td>1</td>" in html  # n_items count cell is a number (one seeded item)
 
+def test_trends_page_source_filter(client):
+    """Regression: /trends?source=steam (source without a domain) must not 500.
+    The old code built `HAVING domain = ?` only when a domain was present, but
+    still appended the source bind when it wasn't -> "uses 1, 2 supplied"."""
+    c, _, _ = client
+    # source only (the crashing combo), domain only, both, neither
+    for params in ({"source": "steam"}, {"domain": "app"},
+                   {"source": "steam", "domain": "game"}, {}):
+        r = c.get("/trends", params=params)
+        assert r.status_code == 200, f"{params}: {r.status_code}"
+    # a source-only filter should still render the steam category (Cozy)
+    html = c.get("/trends", params={"source": "steam"}).text
+    assert "Cozy" in html
+
 def test_update_manual_idea_endpoint(client):
     c, _, _ = client
     r = c.post("/api/ideas", json={"title": "Editable", "domain": "game",

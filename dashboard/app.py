@@ -449,13 +449,16 @@ def trends_page(request: Request, conn=Depends(get_conn),
                   COUNT(*) AS n_rows
            FROM snapshot WHERE captured_at >= ? AND category IS NOT NULL AND category != ''
            GROUP BY source, category, domain"""
-    args = [since]
+    args: list = [since]
+    filters_having = []
     if domain:
-        q += " HAVING domain = ?"
+        filters_having.append("domain = ?")
         args.append(domain)
     if source:
-        q += " AND source = ?" if "HAVING" in q else ""
+        filters_having.append("source = ?")
         args.append(source)
+    if filters_having:
+        q += " HAVING " + " AND ".join(filters_having)
     cats = [dict(r) for r in conn.execute(q, args).fetchall()]
     for c in cats:
         row = conn.execute(
