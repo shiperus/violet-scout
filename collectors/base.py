@@ -18,7 +18,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-USER_AGENT = "trend-scout/0.1 (+https://github.com/shiperus/trend-scout)"
+USER_AGENT = "trend-scout/0.1"
 
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 DEFAULT_TIMEOUT = 15.0

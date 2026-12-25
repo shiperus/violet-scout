@@ -11,7 +11,7 @@ ideas, and validate/insert them.
 
 Set the repo root (edit this one default, or set TS_REPO_ROOT, if your clone
 lives elsewhere):
-ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
+ROOT="${TS_REPO_ROOT:-$HOME/trend-scout}"
 
 1. Run: `python3 "$ROOT/bin/trends.py" --days 7 --out /tmp/trends.json`.
    If it exits non-zero, send "Violet Scout: trends.py failed" plus stderr and stop.

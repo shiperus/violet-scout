@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS idea (
                CHECK (status IN ('new','liked','rejected','building','archived'))
 );
 
--- CJ's feedback, read back by the skill on the next run
+-- Operator feedback, read back by the skill on the next run
 CREATE TABLE IF NOT EXISTS feedback (
   id           INTEGER PRIMARY KEY,
   idea_id      INTEGER NOT NULL REFERENCES idea(id),

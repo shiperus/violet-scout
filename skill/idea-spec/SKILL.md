@@ -1,6 +1,6 @@
 ---
 name: idea-spec
-description: Generate a technical design document for a Violet Scout idea that CJ
+description: Generate a technical design document for a Violet Scout idea that was
   moved to Building. Use when asked to run the idea-spec skill for a doc_job.
 ---
 # Idea spec generation
@@ -10,7 +10,7 @@ Use that as `<job_id>` below.
 
 Set the repo root (edit this one default, or set TS_REPO_ROOT, if your clone
 lives elsewhere):
-ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
+ROOT="${TS_REPO_ROOT:-$HOME/trend-scout}"
 
 1. Run `python3 "$ROOT/bin/spec_context.py" <job_id>` and read
    `/tmp/spec/<job_id>/context.json`.
@@ -22,11 +22,13 @@ ROOT="${TS_REPO_ROOT:-/home/shiperus/trend-scout}"
 3. Decisions pass: write `/tmp/spec/<job_id>/decisions.json` matching
    `"$ROOT/schema/decisions.schema.json"`. Decide stack details,
    MVP scope (in and out), architecture style, data storage, and the 3-5 biggest
-   risks. Follow `cj_notes` over your own preferences. Use the stack in
-   context.stack (Godot 4 + C# for games, Kotlin/Compose for apps).
+   risks. Follow `operator_notes` over your own preferences. Pick the stack
+   that best fits this idea from `context.stack_options`; justify the choice
+   against the other options in decisions.json's `stack` object and in the
+   doc's Alternatives considered section.
 4. Write pass: fill the template `"$ROOT/templates/spec_<domain>.md"`
-   into `/tmp/spec/<job_id>/DESIGN.md`, replacing the `{TITLE}`/`{DOMAIN}`
-   placeholders and every `_Replace with..._` line with real content. Rules:
+   into `/tmp/spec/<job_id>/DESIGN.md`, replacing the `{TITLE}`/`{DOMAIN}`/
+   `{STACK}` placeholders and every `_Replace with..._` line with real content. Rules:
    - Every decision in decisions.json must appear in the doc; never contradict it.
    - Architecture and Data each need at least one Mermaid diagram (keep them
      `flowchart TD`/`erDiagram`, under 30 content lines, balanced brackets).

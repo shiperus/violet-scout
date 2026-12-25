@@ -2,9 +2,9 @@
 
 Resolves a queued/running doc_job into a single JSON file the LLM reads, so it
 never queries the DB directly. Includes the idea, its scores/reasons, every
-note CJ left on it (newest first), the trend evidence resolved from the report's
+every operator note left on it (newest first), the trend evidence resolved from the report's
 stored trends.json, the previous spec (when regenerating), next version number,
-and the suggested stack per domain.
+and the stack options per domain.
 
 Usage: python3 bin/spec_context.py <job_id>
 """
@@ -20,9 +20,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import db  # noqa: E402
 import config  # noqa: E402
 
-STACK = {
-    "game": "Godot 4 + C#",
-    "app": "Kotlin, Jetpack Compose, Android",
+STACK_OPTIONS = {
+    "game": ["Godot 4 + C#", "Unity + C#", "Unreal Engine (C++/Blueprints)"],
+    "app": ["Kotlin + Jetpack Compose (Android)", "Kotlin Multiplatform + Compose Multiplatform",
+            "Flutter + Dart"],
 }
 
 _EVIDENCE_SECTIONS = ("rising_categories", "new_categories", "complaint_clusters")
@@ -86,11 +87,11 @@ def main(argv: list[str] | None = None) -> int:
             "score_reasons": json.loads(idea["score_reasons"] or "{}"),
             "mvp_weeks": idea["mvp_weeks"],
         },
-        "cj_notes": notes,
+        "operator_notes": notes,
         "evidence": resolve_evidence(trends, dict(idea)),
         "report": {"date": report["report_date"], "summary_md": report["summary_md"]},
         "previous_spec": previous_spec,
-        "stack": STACK[idea["domain"] if idea["domain"] in STACK else "app"],
+        "stack_options": STACK_OPTIONS[idea["domain"] if idea["domain"] in STACK_OPTIONS else "app"],
     }
 
     out = config.SPEC_TMP / str(args.job_id)

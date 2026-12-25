@@ -2,7 +2,7 @@
 
 NOTE: google-play-scraper removed its `top_charts` feature in long-ago
 rewrites; the maintained surface is `search`, `app`, `reviews` / `reviews_all`
-(CJ chose Option A: search-based). So "top charts per category" is approximated
+(Option A chosen: search-based). So "top charts per category" is approximated
 as the top `search` hits per category. The `rank` metric is a *search-result
 position*, NOT an authoritative Play chart rank — Play only serves true chart
 ranks via scraping, which the design's non-goals forbid.

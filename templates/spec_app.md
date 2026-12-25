@@ -5,7 +5,8 @@
 > - This is the technical design for `{TITLE}` ({DOMAIN}). Build it phase by phase
 >   (see "Milestones"); implement one phase, verify it passes its exit criterion,
 >   then stop for review before the next.
-> - Target: Android (Kotlin, Jetpack Compose). Keep dependencies light.
+> - Stack: `{STACK}`. Target platforms decided per idea — see "Tech choices".
+>   Keep dependencies light.
 > - Treat this document as the contract. If you need to change an architectural
 >   decision, say so explicitly in your summary and get approval first.
 > - If an item under "Risks and open questions" blocks you, stop and ask rather
@@ -23,6 +24,9 @@ _Replace with trend evidence from Violet Scout and competitor takeaways. Cite
 research URLs here and list them in Sources._
 
 ## Architecture
+
+_Diagram below is illustrative (Android/Compose shape) — redraw it to match
+the stack actually chosen._
 
 ```mermaid
 flowchart TD
@@ -59,7 +63,8 @@ flowchart LR
 
 ## Tech choices
 
-_Replace with: Compose, Hilt, libraries, min SDK, targetSdk, and why._
+_Replace with: framework/libraries, target platforms (e.g. min/targetSdk for
+Android, deployment targets for KMP/Flutter), and why._
 
 ## Non-functional targets
 
@@ -72,8 +77,9 @@ omit the row._
 ## Alternatives considered
 
 _Replace with a table of rejected options (3+ rows): Option | Why rejected —
-e.g. Compose vs XML Views, Room vs SQLDelight, prebuilt CI vs scripted
-release. This stops an agent "improving" a decided choice on its own later._
+include the other stacks from context.stack_options you didn't pick, Room vs
+SQLDelight, prebuilt CI vs scripted release. This stops an agent "improving"
+a decided choice on its own later._
 
 ## Milestones
 
@@ -82,7 +88,8 @@ criterion._
 
 ## Testing
 
-_Replace with: unit tests, Compose UI tests, manual checklist._
+_Replace with: unit tests, UI tests appropriate to the chosen stack (e.g.
+Compose UI tests, Flutter widget tests), manual checklist._
 
 ## Failure behavior
 
