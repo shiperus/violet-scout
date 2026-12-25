@@ -46,7 +46,7 @@ REQUIRED_SECTIONS = [
 MIN_SECTION_WORDS = 40
 MERMAID_TYPES = {"flowchart", "sequenceDiagram", "stateDiagram-v2", "erDiagram", "classDiagram"}
 MAX_MERMAID_LINES = 30
-REF_PATTERN = re.compile(r"\b(gplay[-\w.:#]*|steam[\w.:#-]*|hn[\w.:#-]*)\b")
+REF_PATTERN = re.compile(r"\b(gplay[-\w.:#]*|steam[\w.:#-]*)\b")
 
 
 class SpecError(Exception):

@@ -19,14 +19,12 @@ import config
 import db
 from collectors.base import CollectResult, SkipCollector
 from collectors.gplay import GPlayCollector
-from collectors.hn import HNCollector
 from collectors.steam import SteamCollector
 
-# Steam + Google Play + HN (no credentials required).
+# Steam + Google Play (no credentials required).
 COLLECTORS = {
     "steam": (SteamCollector, config.BUDGET_STEAM),
     "gplay": (GPlayCollector, config.BUDGET_GPLAY),
-    "hn": (HNCollector, config.BUDGET_HN),
 }
 
 
