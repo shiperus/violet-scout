@@ -443,7 +443,9 @@ def test_health_page_readable_dates(client):
     assert "started (WIB)" in html
     # raw unix epoch must not appear in the started column (regression)
     assert "started_at" not in html
-    assert "2026-12-07" in html  # formatted local date from the seeded run_log
+    # seeded run_log rows carry started_at == now (real time), so the rendered
+    # cell must be a human-readable local date, not a raw epoch.
+    assert time.strftime("%Y-%m-%d", time.localtime(int(time.time()))) in html
 
 
 def test_trends_page_shows_sample_ref(client):
