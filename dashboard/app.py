@@ -35,7 +35,7 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), na
 
 
 # ---- Markdown rendering (spec tab) ----
-_MD = MarkdownIt("commonmark", {"html": True})
+_MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 _ORIG_FENCE = _MD.renderer.rules["fence"]
 
 
@@ -76,7 +76,7 @@ def _slug_anchor(title: str) -> str:
     return s or "section"
 
 
-_DOC_MD = MarkdownIt("commonmark", {"html": True})
+_DOC_MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 _ORIG_DOC_FENCE = _DOC_MD.renderer.rules["fence"]
 
 

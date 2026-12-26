@@ -61,6 +61,24 @@ ROOT="${TS_REPO_ROOT:-$HOME/trend-scout}"
    with an "Enlarge" overlay/zoom), a light/dark color scheme via
    `prefers-color-scheme`, and mobile-friendly layout. It must read well on a
    desktop browser and a phone.
+
+   **HTML nesting must be well-formed.** Each body section must be a SIBLING
+   `<section>` under `<main>` — one `<section>…</section>` fully closed before
+   the next one opens, exactly as:
+   ```
+   <main>
+     <section id="concept">…</section>
+     <section id="market">…</section>
+     <section id="architecture">…</section>
+   </main>
+   ```
+   Never emit all opening `<section>` tags grouped together with the closing
+   `</section>` tags bunched at the end of the body — that nests every section
+   inside the previous one (DOM depth grows 2→3→4…), which the dashboard serves
+   verbatim. If you build the sections by looping in a template or script,
+   open AND close each `<section>` within the same iteration. After writing
+   DESIGN.html, sanity-check balanced open/close pairs per section and that
+   each `<section>` is a direct child of `<main>` before ingesting.
 5. Run `python3 "$ROOT/bin/spec_ingest.py" <job_id>`.
    If it fails, read the error, fix the files once, and run it again.
    If it fails a second time, run
@@ -68,6 +86,55 @@ ROOT="${TS_REPO_ROOT:-$HOME/trend-scout}"
    and stop; the error is already logged.
 6. Reply with `spec <job_id>: done` (or `spec <job_id>: failed`). No Telegram
    message; the dashboard Spec tab and Run health show the result.
+
+## Pitfalls (learned the hard way)
+
+- **Use the repo venv**: `python3 bin/spec_context.py` / `spec_ingest.py` fail
+  with `ModuleNotFoundError: dotenv` under system python. Always
+  `$ROOT/.venv/bin/python`.
+- **Search engines are captcha-walled from the Pi** (DDG blocked, Bing serves
+  poisoned results, Google/Mojeek show captchas). Do research against primary
+  sources with curl instead — they count as searches and are more citable:
+  - Steam: `store.steampowered.com/search/results/?term=..&json=1`,
+    `/api/appdetails?appids=..` (prices/tags/review counts; on-sale prices are
+    discounted, note base price separately).
+  - The `appreviews` JSON API 302-redirects to the homepage without a session —
+    use `steamcommunity.com/app/<appid>/reviews/?filterLanguage=english&reviewType=negative`
+    (plain HTML) for review sentiment/complaint themes.
+  - docs.godotengine.org and partner.steamgames.com are curl-friendly.
+- **spec_ingest's mermaid lint is a literal char-count check**: every
+  `{`/`[`/`"`/`'` must be balanced inside the block body. erDiagram crow's-feet
+  like `||--o{` trip it — use brace-free `||--||` notation. Quote mermaid node
+  labels containing commas/parens (`A["ratio = x / max(demand, 1)"]`), or
+  mermaid.js itself fails to parse and the HTML diagram silently shows an error.
+- **Verify DESIGN.html in a browser before ingest**: file:// URL, check all
+  `.mermaid svg` render and the Enlarge overlay opens.
+- **Nested sections**: LLMs generating DESIGN.html tend to emit all `<section>`
+  opens up front and bunch the `</section>` closes at the end, nesting every
+  section inside the previous one (DOM depth 2→3→4…, not siblings). The
+  dashboard serves the stored html verbatim so the mis-nesting shows up live.
+  Enforce one `<section>…</section>` open+close per iteration, as siblings of
+  `<main>`, and grep the output for balanced open/close before ingest.
+- **`/spec/doc` serves the STORED LLM HTML verbatim, if present.** In
+  `dashboard/app.py` the route returns `ver["html"]` whenever it's non-empty
+  (`if ver.get("html"): return HTMLResponse(ver["html"])`) and only falls back
+  to `render_spec_doc(markdown)` when no html is stored. So any visual/DOM bug
+  you see on that page is a defect in the stored generated HTML — NOT the
+  source markdown and NOT the dashboard template.
+- **"Section looks like a child of the section before it" = mis-nested
+  `<section>` in the stored generated HTML.** Symptom on `/spec/doc`: each
+  section appears nested inside the previous one (DOM depth climbs 2→3→4…→15
+  instead of staying flat siblings). Root cause: the agent's `DESIGN.html` put
+  all 14 `<section>` opening tags first and bunched all 14 `</section>` closes
+  at the end of the body, so every section is a structural child of the prior
+  one. It still *looks* fine (block elements + card borders) — check structure,
+  not appearance. Diagnose by counting open/close order:
+  `re.findall(r'</?section[^>]*>', html)` → 14 OPENS then 14 CLOSES = nested.
+  The server-side fallback `render_spec_doc(markdown)` (→ `spec_document.html`)
+  emits correct sibling `<section>`s. To fix a stored spec, regenerate that
+  version's `html` from its markdown via `render_spec_doc`, or enforce in the
+  agent's DESIGN.html writing that each `<section>` open is immediately matched
+  by its close before the next section begins.
 
 The same section shape (brief / concept+scope / market context / architecture /
 data / screens+UX / tech choices / milestones / testing / risks+open questions /
