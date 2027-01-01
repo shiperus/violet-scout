@@ -12,8 +12,7 @@ Use that as `<job_id>` below.
 **The goal is a decision, not a plan.** The operator reads this in five minutes
 and chooses: prototype, park or drop. The idea is untested, so do not design the
 product. No architecture, data model, milestones, library choices or feature
-lists. A separate skill (`idea-spec`) writes the technical design later, after a
-prototype has passed.
+lists. Technical design happens later, after a prototype has passed.
 
 Set the repo root (edit this one default, or set TS_REPO_ROOT, if your clone
 lives elsewhere):
@@ -21,12 +20,30 @@ ROOT="${TS_REPO_ROOT:-$HOME/trend-scout}"
 PY="$ROOT/.venv/bin/python"   # system python lacks the dependencies
 
 1. **Context.** Run `"$PY" "$ROOT/bin/spec_context.py" <job_id>` and read
-   `/tmp/spec/<job_id>/context.json`. `operator_notes` outrank your own
-   preferences. If `previous_spec` is set, this is a rewrite: keep what the notes
-   did not question and change what they did.
+   `/tmp/spec/<job_id>/context.json`. `operator_notes` holds the operator's
+   current note. It outranks everything else, including the idea's title and
+   pitch, which may describe an older version.
 
-2. **Research** (at most 6 lookups). Find out:
-   - The 2-4 closest existing products, and what their users complain about.
+   **Judge the operator's product, not your own.** Before researching, list what
+   the note fixes: the form, the main action, the stakes, and what is out of
+   scope. Do not drop any of it or add mechanics it does not mention. If
+   something you need is missing, pick the smallest assumption and mark it
+   "(assumed)" in the "Judged as" line, so the operator can correct it.
+
+   If `previous_spec` is set, this is a rewrite: keep what the note does not
+   question, and check again every fact you keep.
+
+2. **Research** (at most 12 lookups). Find out:
+   - **The closest existing products.** Search at least 4 ways before you pick
+     any: by *form* ("bottom of your screen", "taskbar"), by *theme* ("medieval
+     village"), by *main action* ("trading", "shop"), and by form and theme
+     together ("desktop village"). Record the terms in `searches`. Products that
+     share both form and theme come before famous ones that share only the form.
+     Example: for a medieval trading town docked to the desktop, Village Tale and
+     Desktopia matter more than Rusty's Retirement.
+   - For the 3-4 closest: the base price (`price_overview.initial` with `cc=us`,
+     never the sale price), the review score and count, and what users complain
+     about. Count modest and failed products too. One hit does not prove a format.
    - Whether something already does exactly this. Look for it honestly. Finding
      it is a good result, because it saves the operator weeks.
    - Any store or platform rule that could block the idea.
@@ -50,7 +67,8 @@ PY="$ROOT/.venv/bin/python"   # system python lacks the dependencies
 
 5. **Write `/tmp/spec/<job_id>/concept.json`**, matching
    `"$ROOT/schema/concept.schema.json"`. It must say the same thing as the
-   document.
+   document. List the 3 or more closest products in `competitors` and name each of
+   them in the document.
 
 6. **Store it.** Run `"$PY" "$ROOT/bin/spec_ingest.py" <job_id>`.
    If it fails, read the error, fix the files once, and run it again. If it fails
@@ -63,6 +81,8 @@ PY="$ROOT/.venv/bin/python"   # system python lacks the dependencies
 
 ## What each section must do
 
+- **Judged as** (the line under the title): what product this judges, in the
+  operator's terms. They read this first to see whether you understood.
 - **Pitch:** two sentences. Name the closest product and the real difference. If
   the difference is only "but better" or "but simpler", say that in "Reasons not
   to build".
@@ -80,9 +100,12 @@ PY="$ROOT/.venv/bin/python"   # system python lacks the dependencies
   will switch from what they use now".
 - **Prototype:** 1-5 days, ugly on purpose, and it tests that assumption and
   nothing else. Prefer something without the final engine: a web page, a
-  spreadsheet, paper. Say what to leave out. The pass mark describes behavior and
+  spreadsheet, paper. Keep in whatever the assumption depends on: if people would
+  keep it open because it is nice to look at, the prototype needs something to
+  look at. Ask "if this fails, will we know why?" Say what to leave out. The pass mark describes behavior and
   has a number, such as "2 of 3 people reopen it without being asked". "People
-  say they like it" is not a pass mark.
+  say they like it" is not a pass mark, and neither is "they say they would reopen
+  it". If the fear is that interest fades, measure a later day, not a later minute.
 - **Technical risk:** the one thing that may not work at all. If it could end the
   idea, give a separate quick check for it.
 - **Reasons not to build:** at least 3, strongest first. Argue the case properly.
@@ -106,7 +129,9 @@ PY="$ROOT/.venv/bin/python"   # system python lacks the dependencies
 
 All 10 headings in order, no placeholder text left, 900 words at most, every
 Evidence row labeled `Evidence` or `Guess` with a source for each `Evidence`, at
-least 3 reasons not to build, and a pass mark with a number.
+least 3 reasons not to build, a pass mark with a number that is not an opinion, a
+"Judged as" line, at least 4 searches, and at least 3 competitors with links that
+also appear in the document.
 
 ## Research from the Pi
 

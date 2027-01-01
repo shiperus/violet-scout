@@ -3,7 +3,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["verdict", "assumption", "prototype", "technical_risk",
-               "reasons_not_to_build", "evidence"],
+               "reasons_not_to_build", "evidence", "searches", "competitors"],
   "properties": {
     "verdict": { "type": "string", "enum": ["Prototype", "Park", "Drop"] },
     "assumption": { "type": "string", "minLength": 1 },
@@ -37,15 +37,24 @@
         }
       }
     },
+    "searches": {
+      "type": "array",
+      "minItems": 4,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "competitors": {
       "type": "array",
+      "minItems": 3,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "takeaway"],
+        "required": ["name", "url", "overlap", "takeaway"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
-          "url": { "type": "string" },
+          "url": { "type": "string", "pattern": "^https?://" },
+          "overlap": { "type": "string", "minLength": 1 },
+          "base_price": { "type": "string" },
+          "reviews": { "type": "string" },
           "takeaway": { "type": "string", "minLength": 1 }
         }
       }

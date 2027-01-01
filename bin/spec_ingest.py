@@ -48,6 +48,8 @@ MIN_REASONS = 3
 EVIDENCE_KINDS = {"evidence", "guess"}
 PLACEHOLDER = re.compile(r"_Replace|_Replace with|\{TITLE\}", re.I)
 _VALUE = re.compile(r"[0-9]")
+# Opinions are not results: "say they'd reopen it", "would use it", "like it".
+SELF_REPORT = re.compile(r"\b(say|says|said|tell us|would|they'd|like it|enjoy)\b", re.I)
 
 
 class SpecError(Exception):
@@ -163,6 +165,20 @@ def validate_markdown(markdown: str, concept: dict) -> None:
     if "pass mark" not in proto.lower() or not _VALUE.search(proto):
         raise SpecError(
             "Prototype must state a **pass mark** with a number (a measurable behavior)")
+
+    mark = concept.get("prototype", {}).get("pass_mark", "")
+    opinion = SELF_REPORT.search(mark)
+    if opinion:
+        raise SpecError(
+            f"pass mark relies on what people say ('{opinion.group(0)}'); "
+            "use something they do, such as reopening it the next day")
+
+    # 7b. what was judged, and against what
+    if "**Judged as:**" not in markdown:
+        raise SpecError("missing the '> **Judged as:**' line under the title")
+    for comp in concept.get("competitors", []):
+        if comp["name"].lower() not in markdown.lower():
+            raise SpecError(f"competitor '{comp['name']}' is in concept.json but not in the doc")
 
     # 8. verdict consistency
     verdict = (concept.get("verdict") or "").lower()
