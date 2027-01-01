@@ -70,6 +70,20 @@ def _spec_version(conn, idea_id: int, version: int = 0):
     return dict(row) if row else None
 
 
+# ---- versioned per-idea notes (mirror of the concept-doc versioning) ----
+def _note_versions(conn, idea_id: int):
+    return conn.execute(
+        "SELECT version, created_at FROM idea_note WHERE idea_id=? ORDER BY version",
+        (idea_id,)).fetchall()
+
+
+def _note_version(conn, idea_id: int, version: int = 0):
+    row = conn.execute(
+        "SELECT version, note, created_at FROM idea_note WHERE idea_id=? "
+        "ORDER BY (version = ?) DESC, version DESC LIMIT 1", (idea_id, version)).fetchone()
+    return dict(row) if row else None
+
+
 # ---- Standalone concept page (markdown-only; concepts store no LLM HTML) ----
 def _slug_anchor(title: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9 _-]", "", title).strip().lower().replace(" ", "-")
@@ -164,6 +178,7 @@ templates.env.filters["score_word"] = score_word
 _IDEA_SELECT = """SELECT i.id, i.title, i.domain, i.pitch, i.evidence, i.rank,
        i.score_demand, i.score_gap, i.score_feasibility, i.mvp_weeks, i.status,
        i.score_reasons, i.source, i.product_url, i.completed_at, i.shipped_note,
+       i.note,
        r.report_date,
        EXISTS(SELECT 1 FROM idea_doc d WHERE d.idea_id = i.id) AS has_spec
        FROM idea i JOIN report r ON r.id = i.report_id"""
@@ -290,6 +305,39 @@ def idea_spec(idea_id: int, request: Request, conn=Depends(get_conn), version: i
         "versions": [v["version"] for v in versions],
         "version": ver, "rendered": render_md(ver["markdown"]) if ver else "",
         "page": "ideas"})
+
+
+@app.get("/ideas/{idea_id}/note", response_class=HTMLResponse)
+def idea_note(idea_id: int, request: Request, conn=Depends(get_conn), version: int = 0):
+    if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
+        raise HTTPException(404, "idea not found")
+    versions = _note_versions(conn, idea_id)
+    ver = _note_version(conn, idea_id, version)
+    return templates.TemplateResponse(request, "_idea_note.html", {
+        "idea_id": idea_id,
+        "versions": [v["version"] for v in versions],
+        "version": ver, "page": "ideas"})
+
+
+
+@app.post("/ideas/{idea_id}/note", response_class=HTMLResponse)
+async def html_idea_note(idea_id: int, request: Request):
+    form = await request.form()
+    note = str(form.get("note") or "")
+    conn = db.connect()
+    try:
+        if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
+            raise HTTPException(404, "idea not found")
+        db.save_note(conn, idea_id, note)
+        versions = _note_versions(conn, idea_id)
+        ver = _note_version(conn, idea_id, 0)
+    finally:
+        conn.close()
+    return templates.TemplateResponse(request, "_idea_note.html", {
+        "idea_id": idea_id,
+        "versions": [v["version"] for v in versions],
+        "version": ver, "page": "ideas"})
+
 
 
 @app.get("/ideas/{idea_id}/spec/doc", response_class=HTMLResponse)
@@ -748,6 +796,18 @@ class FeedbackBody(BaseModel):
     note: str | None = None
 
 
+class NoteBody(BaseModel):
+    note: str | None = None
+
+@app.post("/api/ideas/{idea_id}/note")
+def api_idea_note(idea_id: int, body: NoteBody, conn=Depends(get_conn)):
+    if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
+        raise HTTPException(404, "idea not found")
+    version = db.save_note(conn, idea_id, body.note or "")
+    return {"ok": True, "idea_id": idea_id, "note": (body.note or "").strip(),
+            "version": version}
+
+
 @app.post("/api/ideas/{idea_id}/feedback")
 def post_feedback(idea_id: int, body: FeedbackBody, conn=Depends(get_conn)):
     if body.status not in VALID_STATUS:
@@ -761,6 +821,7 @@ def post_feedback(idea_id: int, body: FeedbackBody, conn=Depends(get_conn)):
     conn.execute("UPDATE idea SET status = ? WHERE id = ?", (body.status, idea_id))
     if body.status == "building":
         db.enqueue_doc_job(conn, idea_id)  # dedupes queued/running; no-op if one exists
+    db.save_note(conn, idea_id, body.note or "")  # replace note + append history
     conn.commit()
     return {"ok": True, "idea_id": idea_id, "status": body.status}
 
@@ -791,6 +852,7 @@ async def html_feedback(idea_id: int, request: Request):
         conn.execute("UPDATE idea SET status = ? WHERE id = ?", (status, idea_id))
         if status == "building":
             db.enqueue_doc_job(conn, idea_id)
+        db.save_note(conn, idea_id, note)  # replace note + append history
         conn.commit()
 
         env = templates.env

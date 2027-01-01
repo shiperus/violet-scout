@@ -551,3 +551,87 @@ def test_edit_form_only_for_manual_ideas(client):
     assert "Edit + rate" in html and "edit-panel-" in html
     assert 'name="score_demand"' in html          # rating inputs present
     assert 'name="evidence"' in html
+
+
+def test_note_save_replace_and_history(client):
+    """Save → sets idea.note + appends a versioned idea_note row; a second
+    save replaces the current note and adds a new version (history kept)."""
+    c, iid, _ = client
+
+    # no note yet -> tab shows empty state
+    frag = c.get(f"/ideas/{iid}/note").text
+    assert "No note yet" in frag
+
+    # save JSON API
+    r = c.post(f"/api/ideas/{iid}/note", json={"note": "first idea"})
+    assert r.status_code == 200
+    assert r.json()["version"] == 1
+
+    conn = db.connect()
+    note = conn.execute("select note from idea where id=?", (iid,)).fetchone()["note"]
+    rows = conn.execute("select version, note from idea_note where idea_id=? "
+                        "order by version", (iid,)).fetchall()
+    conn.close()
+    assert note == "first idea"
+    assert [(v["version"], v["note"]) for v in rows] == [(1, "first idea")]
+
+    # second save replaces the current note, keeps history as a new version
+    r = c.post(f"/api/ideas/{iid}/note", json={"note": "revised after build"})
+    assert r.status_code == 200 and r.json()["version"] == 2
+    conn = db.connect()
+    note = conn.execute("select note from idea where id=?", (iid,)).fetchone()["note"]
+    rows = conn.execute("select version, note from idea_note where idea_id=? "
+                        "order by version", (iid,)).fetchall()
+    conn.close()
+    assert note == "revised after build"
+    assert [(v["version"], v["note"]) for v in rows] == \
+        [(1, "first idea"), (2, "revised after build")]
+
+    # tab now renders versions + the latest note; ?version=1 reads the old one
+    frag = c.get(f"/ideas/{iid}/note").text
+    assert "Revise" not in "" and "revised after build" in frag and "v2" in frag
+    frag1 = c.get(f"/ideas/{iid}/note?version=1").text
+    assert "first idea" in frag1 and "revised after build" not in frag1
+
+
+def test_note_status_click_saves_and_history(client):
+    """Clicking a status button with a note saves it (replace) + history."""
+    c, iid, _ = client
+    r = c.post(f"/ideas/{iid}/feedback",
+               data={"status": "liked", "note": "cellent start",
+                     "list_status": "new", "domain": "", "sort": "rank",
+                     "week": "", "source": ""})
+    assert r.status_code == 200
+    conn = db.connect()
+    note = conn.execute("select note from idea where id=?", (iid,)).fetchone()["note"]
+    n_hist = conn.execute("select count(*) from idea_note where idea_id=?",
+                          (iid,)).fetchone()[0]
+    status = conn.execute("select status from idea where id=?", (iid,)).fetchone()["status"]
+    conn.close()
+    assert note == "cellent start" and n_hist == 1 and status == "liked"
+
+
+def test_note_htmx_save_endpoint(client):
+    """POST /ideas/{iid}/note (HTMX) renders the tab with the new note."""
+    c, iid, _ = client
+    r = c.post(f"/ideas/{iid}/note", data={"note": "via htmx"})
+    assert r.status_code == 200
+    assert "via htmx" in r.text
+    conn = db.connect()
+    note = conn.execute("select note from idea where id=?", (iid,)).fetchone()["note"]
+    n_hist = conn.execute("select count(*) from idea_note where idea_id=?",
+                          (iid,)).fetchone()[0]
+    conn.close()
+    assert note == "via htmx" and n_hist == 1
+
+
+def test_note_empty_noop(client):
+    """Empty note does not create a history row (current note stays None)."""
+    c, iid, _ = client
+    assert c.post(f"/api/ideas/{iid}/note", json={"note": ""}).status_code == 200
+    conn = db.connect()
+    note = conn.execute("select note from idea where id=?", (iid,)).fetchone()["note"]
+    n_hist = conn.execute("select count(*) from idea_note where idea_id=?",
+                          (iid,)).fetchone()[0]
+    conn.close()
+    assert note is None and n_hist == 0

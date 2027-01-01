@@ -1,0 +1,30 @@
+{% if not versions %}
+<div class="spec-status">
+  <p class="muted">No note yet. Type one and save it — every save keeps a versioned history.</p>
+  <form class="note-new" hx-post="/ideas/{{ idea_id }}/note" hx-target="#note-body" hx-swap="innerHTML">
+    <textarea name="note" placeholder="note about this idea…" required></textarea>
+    <button type="submit">Save note</button>
+  </form>
+</div>
+
+{% else %}
+<div class="spec-ready">
+  <div class="spec-toolbar">
+    <span class="muted">Version</span>
+    <select id="note-ver" onchange="noteLoadVer(this.value)">
+      {% for v in versions %}<option value="{{ v }}" {{ 'selected' if v == version.version }}>v{{ v }}</option>{% endfor %}
+    </select>
+  </div>
+  <form class="note-update" hx-post="/ideas/{{ idea_id }}/note" hx-target="#note-body" hx-swap="innerHTML">
+    <textarea name="note" placeholder="note about this idea…">{{ version.note }}</textarea>
+    <div class="note-actions">
+      <button type="submit">Save (new version)</button>
+    </div>
+  </form>
+</div>
+<script>
+function noteLoadVer(v) {
+  htmx.ajax('GET', '/ideas/{{ idea_id }}/note?version=' + v, {target:'#note-body', swap:'innerHTML'});
+}
+</script>
+{% endif %}
