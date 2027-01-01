@@ -2,7 +2,7 @@
   <div class="detail-tabs">
     <button class="on" data-tab="overview" onclick="tsShow('overview')">Overview</button>
     <button data-tab="spec" onclick="tsShow('spec')"
-            hx-get="/ideas/{{ idea.id }}/spec" hx-target="#spec-body" hx-swap="innerHTML">Spec</button>
+            hx-get="/ideas/{{ idea.id }}/spec" hx-target="#spec-body" hx-swap="innerHTML">Concept</button>
   </div>
 
   <div id="overview-body">
@@ -102,7 +102,7 @@
               hx-include="#idea-note-{{ idea.id }}" hx-swap="none" hx-target="#idea-detail">{{ label }}</button>
       {% endfor %}
       <input id="idea-note-{{ idea.id }}" class="note" name="note" placeholder="note (optional)">
-      <p class="note-hint">Moving to <b>Building</b> auto-generates a spec (see Spec tab).</p>
+      <p class="note-hint">Moving to <b>Building</b> auto-generates a concept (see Concept tab).</p>
     </div>
 
     <div class="edit-block">

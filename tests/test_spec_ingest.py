@@ -1,4 +1,4 @@
-"""Offline tests for spec generation: context building, validation, persistence."""
+"""Offline tests for concept generation: context building, validation, persistence."""
 import json
 import time
 
@@ -37,80 +37,68 @@ def _seed(tmp_path, monkeypatch):
     return int(iid), int(jid)
 
 
-def _big(label, n=45):
+def _big(label, n=12):
     return " ".join([label] * n)
 
 
-def _markdown():
-    return f"""# Evergreen Climb — Technical Design
-## Concept and scope
-{_big('concept')}
-## Market context
-{_big('market')}
-## Architecture
+def _concept_md():
+    return f"""# Evergreen Climb — Concept
+## Pitch
+{_big('pitch')}
+## Who it is for
+{_big('who')}
+## Core loop
+{_big('loop')}
+## Evidence
+| Claim | Evidence/Guess | Source / would prove it |
+| --- | --- | --- |
+| Productivity category is trending on Play | Evidence | https://example.com/trend |
+| People will pay for this | Guess | a signup-with-pledge survey |
 
-Prose. {_big('archwords')}
-```mermaid
-flowchart TD
-    A[In] --> B[Core]
-    B --> C[Out]
-```
-## Data
-
-```mermaid
-erDiagram
-    GAME ||--|| SAVE : has
-```
-## Deep dive
-{_big('deep')}
-## Screens and UX
-
-```mermaid
-flowchart LR
-    S[Start] --> E[End]
-```
-## Tech choices
-{_big('tech')}
-## Non-functional targets
-{_big('targets')}
-## Alternatives considered
-{_big('alt')}
-## Milestones
-{_big('miles')}
-## Testing
-{_big('test')}
-## Failure behavior
-{_big('fails')}
-## Risks and open questions
+## Assumption that could kill it
+{_big('assume')}
+## Prototype
+{_big('proto')}
+**Pass mark:** 2 of 3 people reopen it without being asked.
+## Technical risk
 {_big('risk')}
+## Reasons not to build
+- Reason one {_big('r1')}
+- Reason two
+- Reason three
+## Verdict
+Prototype: the core loop is cheap to mock in a weekend.
 ## Sources
-{_big('src')}
+https://example.com/trend
 """
 
 
-def _decisions():
+def _concept():
     return {
-        "stack": {"engine_or_platform": "Godot 4 (C#)", "min_target": "Windows / Linux",
-                  "key_libraries": ["Godot 4"]},
-        "mvp": {"in_scope": ["core loop"], "out_of_scope": ["multiplayer"], "target_weeks": 8},
-        "architecture": {"style": "scenes + autoload services", "components": ["Game", "SaveService"]},
-        "data": {"storage": "Godot save file", "entities": ["SaveRecord"]},
-        "monetization": "premium on itch.io",
-        "risks": [{"risk": "scope", "mitigation": "cut features"}],
-        "competitors": [{"name": "SampleGame", "url": "https://example.com", "takeaway": "good loop"}],
+        "verdict": "Prototype",
+        "assumption": "this is fun after the first session",
+        "prototype": {"days": 3, "pass_mark": "2 of 3 people reopen it without being asked"},
+        "technical_risk": "offline persistence is the hard part",
+        "reasons_not_to_build": ["reason one", "reason two", "reason three"],
+        "evidence": [
+            {"claim": "Productivity category is trending on Play", "kind": "Evidence",
+             "source": "https://example.com/trend"},
+            {"claim": "People will pay for this", "kind": "Guess",
+             "source": "a signup-with-pledge survey"},
+        ],
     }
 
 
-def _write_files(tmp, jid, markdown, decisions):
+def _write_files(tmp, jid, markdown, concept):
     d = tmp / "spec_tmp" / str(jid)
     d.mkdir(parents=True, exist_ok=True)
-    (d / "DESIGN.md").write_text(markdown)
-    (d / "decisions.json").write_text(json.dumps(decisions))
+    (d / "CONCEPT.md").write_text(markdown)
+    (d / "concept.json").write_text(json.dumps(concept))
 
 
-def test_generate_store_spec(tmp_path, monkeypatch):
+def test_generate_store_concept(tmp_path, monkeypatch):
     iid, jid = _seed(tmp_path, monkeypatch)
-    _write_files(tmp_path, jid, _markdown(), _decisions())
+    _write_files(tmp_path, jid, _concept_md(), _concept())
     assert spec_ingest.ingest(jid) == 0
 
     conn = db.connect()
@@ -121,43 +109,64 @@ def test_generate_store_spec(tmp_path, monkeypatch):
     assert job["status"] == "done"
     assert run["job"] == f"spec:{iid}" and run["status"] == "ok"
     assert idea_doc["idea_id"] == iid and idea_doc["version"] == 1
+    assert json.loads(idea_doc["decisions"])["verdict"] == "Prototype"
 
     # files written under data/specs/<slug>/v<N>/
-    f = tmp_path / "specs" / "evergreen-climb" / "v1" / "DESIGN.md"
+    f = tmp_path / "specs" / "evergreen-climb" / "v1" / "CONCEPT.md"
     assert f.exists() and "Evergreen Climb" in f.read_text()
+    assert (tmp_path / "specs" / "evergreen-climb" / "v1" / "concept.json").exists()
 
 
-def test_spec_rejects_missing_architecture(tmp_path, monkeypatch, capsys):
+def test_concept_rejects_missing_section(tmp_path, monkeypatch, capsys):
     _, jid = _seed(tmp_path, monkeypatch)
-    md = _markdown().replace("\n## Architecture\n", "\n")  # remove the Architecture section entirely
-    _write_files(tmp_path, jid, md, _decisions())
+    md = _concept_md().replace("\n## Pitch\n", "\n")  # drop a required section
+    _write_files(tmp_path, jid, md, _concept())
     assert spec_ingest.ingest(jid) == 1
-    assert "missing section: ## Architecture" in capsys.readouterr().out
+    assert "missing section: ## Pitch" in capsys.readouterr().out
 
 
-def test_spec_rejects_missing_quality_section(tmp_path, monkeypatch, capsys):
+def test_concept_rejects_placeholder(tmp_path, monkeypatch, capsys):
     _, jid = _seed(tmp_path, monkeypatch)
-    md = _markdown().replace("\n## Deep dive\n", "\n")  # quality sections are required too
-    _write_files(tmp_path, jid, md, _decisions())
+    md = _concept_md().replace(_big("pitch"), "_Replace with: two sentences.")
+    _write_files(tmp_path, jid, md, _concept())
     assert spec_ingest.ingest(jid) == 1
-    assert "missing section: ## Deep dive" in capsys.readouterr().out
+    assert "placeholder text remains" in capsys.readouterr().out
 
 
-def test_spec_rejects_bad_decisions(tmp_path, monkeypatch, capsys):
+def test_concept_rejects_bad_json(tmp_path, monkeypatch, capsys):
     _, jid = _seed(tmp_path, monkeypatch)
-    dec = _decisions()
-    del dec["monetization"]  # required by schema
-    _write_files(tmp_path, jid, _markdown(), dec)
+    c = _concept()
+    del c["verdict"]  # required by schema
+    _write_files(tmp_path, jid, _concept_md(), c)
     assert spec_ingest.ingest(jid) == 1
-    assert "decisions:" in capsys.readouterr().out
+    assert "concept:" in capsys.readouterr().out
 
 
-def test_spec_rejects_bad_mermaid(tmp_path, monkeypatch, capsys):
+def test_concept_rejects_too_few_reasons(tmp_path, monkeypatch, capsys):
     _, jid = _seed(tmp_path, monkeypatch)
-    md = _markdown().replace("flowchart TD", "graph TD")  # 'graph' is not allowed
-    _write_files(tmp_path, jid, md, _decisions())
+    c = _concept()
+    c["reasons_not_to_build"] = ["only one"]  # schema needs 3
+    _write_files(tmp_path, jid, _concept_md(), c)
     assert spec_ingest.ingest(jid) == 1
-    assert "unknown diagram type 'graph'" in capsys.readouterr().out
+    assert "concept:" in capsys.readouterr().out
+
+
+def test_concept_rejects_evidence_mismatch(tmp_path, monkeypatch, capsys):
+    _, jid = _seed(tmp_path, monkeypatch)
+    c = _concept()
+    c["evidence"].append({"claim": "extra", "kind": "Guess", "source": "hunch"})
+    _write_files(tmp_path, jid, _concept_md(), c)
+    assert spec_ingest.ingest(jid) == 1
+    assert "don't match concept.json" in capsys.readouterr().out
+
+
+def test_concept_rejects_no_pass_mark_number(tmp_path, monkeypatch, capsys):
+    _, jid = _seed(tmp_path, monkeypatch)
+    md = _concept_md().replace("**Pass mark:** 2 of 3 people reopen it without being asked.",
+                              "**Pass mark:** most people reopen it.")
+    _write_files(tmp_path, jid, md, _concept())
+    assert spec_ingest.ingest(jid) == 1
+    assert "pass mark" in capsys.readouterr().out
 
 
 def test_spec_context_resolves_evidence(tmp_path, monkeypatch):
@@ -180,8 +189,8 @@ def test_e2e_dispatcher_to_done(tmp_path, monkeypatch):
     conn.close()
 
     def fake_hermes(cmd, timeout=None, check=False):
-        _write_files(tmp_path, jid, _markdown(), _decisions())  # the 'skill' writes the spec
-        assert spec_ingest.ingest(jid) == 0                    # then validates + stores it
+        _write_files(tmp_path, jid, _concept_md(), _concept())  # the 'skill' writes the concept
+        assert spec_ingest.ingest(jid) == 0                                          # then stores it
 
     monkeypatch.setattr(spec_dispatch.subprocess, "run", fake_hermes)
     assert spec_dispatch.main() == 0

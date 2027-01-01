@@ -1,22 +1,23 @@
-"""Validate and store a generated idea spec (v3).
+"""Validate and store a generated idea concept (replaces the old spec pipeline).
 
 Usage: python3 bin/spec_ingest.py <job_id> [--mark-failed]
-Reads /tmp/spec/<job_id>/decisions.json and DESIGN.md, validates them, then on
+Reads /tmp/spec/<job_id>/concept.json and CONCEPT.md, validates them, then on
 success inserts an idea_doc row, writes data/specs/<slug>/v<N>/ files, marks the
 doc_job `done` and logs run_log('spec:<idea_id>'). No Telegram message.
 
 Checks, in order (a failure exits non-zero with an actionable message):
-  1. decisions.json matches schema/decisions.schema.json.
-  2. DESIGN.md has every required `##` section for its domain, each non-empty
-     (>= 40 words or a diagram).
-  3. Every ```mermaid block uses an allowed type, balanced brackets/quotes, and
-     at most 30 content lines (approximate node count).
-  4. Architecture and Data each contain at least one Mermaid block.
-  5. Every Violet Scout ref mentioned in "Market context" belongs to the idea's
-     evidence.
+  1. concept.json matches schema/concept.schema.json.
+  2. CONCEPT.md has all 10 required `##` sections, in template order.
+  3. No placeholder text remains (`_Replace with..._` / `{TITLE}`).
+  4. At most 900 words (excluding Sources).
+  5. Every Evidence-table row is labeled Evidence/Guess; Evidence rows carry a
+     source (URL or Violet Scout ref). Row count matches concept.json.
+  6. Reasons not to build has at least 3 listed reasons; count matches json.
+  7. Prototype states a pass mark with a number.
+  8. The Verdict in the doc matches the verdict in concept.json.
 
-The skill retries once after a validation failure. With --mark-failed the job is
-set to `failed` (the skill uses this after its second failed attempt).
+The concept skill retries once after a validation failure. With --mark-failed the
+job is set to `failed` (the skill uses this after its second failed attempt).
 """
 from __future__ import annotations
 
@@ -35,18 +36,18 @@ import db  # noqa: E402
 import config  # noqa: E402
 
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
-DECISIONS_SCHEMA = json.loads((SCHEMA_DIR / "decisions.schema.json").read_text())
+CONCEPT_SCHEMA = json.loads((SCHEMA_DIR / "concept.schema.json").read_text())
 
 REQUIRED_SECTIONS = [
-    "Concept and scope", "Market context", "Architecture", "Data", "Deep dive",
-    "Screens and UX", "Tech choices", "Non-functional targets",
-    "Alternatives considered", "Milestones", "Testing", "Failure behavior",
-    "Risks and open questions", "Sources",
+    "Pitch", "Who it is for", "Core loop", "Evidence",
+    "Assumption that could kill it", "Prototype", "Technical risk",
+    "Reasons not to build", "Verdict", "Sources",
 ]
-MIN_SECTION_WORDS = 40
-MERMAID_TYPES = {"flowchart", "sequenceDiagram", "stateDiagram-v2", "erDiagram", "classDiagram"}
-MAX_MERMAID_LINES = 30
-REF_PATTERN = re.compile(r"\b(gplay[-\w.:#]*|steam[\w.:#-]*)\b")
+MAX_WORDS = 900          # excluding Sources
+MIN_REASONS = 3
+EVIDENCE_KINDS = {"evidence", "guess"}
+PLACEHOLDER = re.compile(r"_Replace|_Replace with|\{TITLE\}", re.I)
+_VALUE = re.compile(r"[0-9]")
 
 
 class SpecError(Exception):
@@ -77,72 +78,107 @@ def _sections(markdown: str) -> dict[str, str]:
     return out
 
 
-def _mermaid_blocks(markdown: str) -> list[str]:
-    return re.findall(r"```mermaid\b(.*?)```", markdown, re.S)
+def _heading_offsets(markdown: str) -> dict[str, int]:
+    return {ln[3:].strip(): i for i, ln in enumerate(markdown.splitlines())
+            if ln.startswith("## ")}
 
 
-def _validate_mermaid(blocks: list[str]) -> list[str]:
-    """Return a list of error strings (empty if all blocks pass)."""
-    errors: list[str] = []
-    for i, blk in enumerate(blocks, 1):
-        lines = [l for l in blk.strip().splitlines() if l.strip()]
-        first_line = lines[0].strip() if lines else ""
-        dtype = first_line.split()[0] if first_line.split() else ""
-        if dtype not in MERMAID_TYPES:
-            errors.append(
-                f"mermaid block {i}: unknown diagram type '{dtype}'; "
-                f"use one of {', '.join(sorted(MERMAID_TYPES))}")
+def _evidence_rows(section: str) -> list[tuple[str, str, str, str]]:
+    """Parse pipe-table data rows -> (claim, kind, source, would_prove)."""
+    rows = []
+    for ln in section.splitlines():
+        ln = ln.strip()
+        if not ln.startswith("|"):
             continue
-        if len(lines) > MAX_MERMAID_LINES:
-            errors.append(
-                f"mermaid block {i}: {len(lines)} content lines exceeds {MAX_MERMAID_LINES}")
-        # crude bracket/quote balance check
-        body = "".join(lines[1:])
-        for open_ch, close_ch in (("{", "}"), ("[", "]")):
-            if body.count(open_ch) != body.count(close_ch):
-                errors.append(f"mermaid block {i}: unbalanced '{open_ch}'/'{close_ch}'")
-        for q in ('"', "'"):
-            if body.count(q) % 2 != 0:
-                errors.append(f"mermaid block {i}: unbalanced {q}")
-    return errors
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        if len(cells) < 2 or not cells[0]:
+            continue
+        claim, kind = cells[0], cells[1]
+        if kind.lower() not in EVIDENCE_KINDS:
+            continue  # header / non-data row
+        rest = cells[2:] if len(cells) > 2 else []
+        source = rest[0] if rest else ""
+        would = rest[1] if len(rest) > 1 else ""
+        rows.append((claim, kind, source, would))
+    return rows
 
 
-def validate_markdown(markdown: str, evidence: list[str]) -> None:
+def _list_items(section: str) -> list[str]:
+    return [ln for ln in section.splitlines()
+            if re.match(r"^\s*[-*]\s+", ln) or re.match(r"^\s*\d+\.\s+", ln)]
+
+
+def validate_markdown(markdown: str, concept: dict) -> None:
     secs = _sections(markdown)
+    offs = _heading_offsets(markdown)
+
+    # 2. all sections present, in template order
+    last = -1
     for title in REQUIRED_SECTIONS:
-        body = secs.get(title, "")
-        if not body:
+        if title not in secs:
             raise SpecError(f"missing section: ## {title}")
-        words = len(body.split())
-        has_diagram = "```mermaid" in body
-        if words < MIN_SECTION_WORDS and not has_diagram:
+        pos = offs[title]
+        if pos < last:
             raise SpecError(
-                f"section ## {title}: only {words} words (need >= {MIN_SECTION_WORDS} "
-                f"or a Mermaid diagram)")
+                f"## {title} is out of order (keep the template's section order)")
+        last = pos
 
-    blocks = _mermaid_blocks(markdown)
-    for err in _validate_mermaid(blocks):
-        raise SpecError(err)
-    # Architecture and Data each need a mermaid block
-    for title in ("Architecture", "Data"):
-        if "```mermaid" not in secs.get(title, ""):
-            raise SpecError(f"section ## {title}: needs at least one Mermaid diagram")
+    # 3. no placeholder text left
+    if PLACEHOLDER.search(markdown):
+        raise SpecError("placeholder text remains (a '_Replace with…' line is unfilled)")
 
-    # Every Violet Scout ref mentioned in Market context must be idea evidence
-    market = secs.get("Market context", "")
-    for ref in set(REF_PATTERN.findall(market)):
-        if ref not in evidence:
-            raise SpecError(f"Market context mentions ref '{ref}' not in the idea's evidence")
+    # 4. at most 900 words, excluding Sources
+    words = sum(len(body.split()) for t, body in secs.items() if t != "Sources")
+    if words > MAX_WORDS:
+        raise SpecError(f"{words} words exceeds the {MAX_WORDS}-word limit (excluding Sources)")
+
+    # 5. evidence rows
+    rows = _evidence_rows(secs.get("Evidence", ""))
+    if len(rows) < 1:
+        raise SpecError("Evidence section needs at least one row labeled Evidence or Guess")
+    for claim, kind, source, _would in rows:
+        if kind.lower() not in EVIDENCE_KINDS:
+            raise SpecError(
+                f"Evidence row '{claim[:40]}' must be labeled Evidence or Guess")
+        if kind.lower() == "evidence" and not source:
+            raise SpecError(
+                f"Evidence row '{claim[:40]}' is Evidence but has no source "
+                "(URL or Violet Scout ref)")
+    if len(rows) != len(concept.get("evidence", [])):
+        raise SpecError(
+            f"Evidence rows in the doc ({len(rows)}) don't match concept.json "
+            f"({len(concept.get('evidence', []))})")
+
+    # 6. reasons not to build
+    reasons = _list_items(secs.get("Reasons not to build", ""))
+    if len(reasons) < MIN_REASONS:
+        raise SpecError(
+            f"Reasons not to build needs at least {MIN_REASONS} listed reasons "
+            f"(found {len(reasons)})")
+    if len(reasons) != len(concept.get("reasons_not_to_build", [])):
+        raise SpecError("Reasons not to build list doesn't match concept.json")
+
+    # 7. pass mark with a number
+    proto = secs.get("Prototype", "")
+    if "pass mark" not in proto.lower() or not _VALUE.search(proto):
+        raise SpecError(
+            "Prototype must state a **pass mark** with a number (a measurable behavior)")
+
+    # 8. verdict consistency
+    verdict = (concept.get("verdict") or "").lower()
+    if verdict and verdict not in secs.get("Verdict", "").lower():
+        raise SpecError(
+            f"Verdict in the doc doesn't match concept.json verdict "
+            f"'{concept.get('verdict')}'")
 
 
 def ingest(job_id: int, mark_failed: bool = False) -> int:
     d = config.SPEC_TMP / str(job_id)
     try:
-        decisions = json.loads((d / "decisions.json").read_text())
-        markdown = (d / "DESIGN.md").read_text()
-        html = (d / "DESIGN.html").read_text() if (d / "DESIGN.html").exists() else None
+        concept = json.loads((d / "concept.json").read_text())
+        markdown = (d / "CONCEPT.md").read_text()
     except OSError as exc:
-        reason = f"could not read spec files: {exc}"
+        reason = f"could not read concept files: {exc}"
         _handle_fail(job_id, mark_failed, reason)
         return 1
 
@@ -153,44 +189,39 @@ def ingest(job_id: int, mark_failed: bool = False) -> int:
     try:
         job = conn.execute("SELECT * FROM doc_job WHERE id = ?", (job_id,)).fetchone()
         idea = conn.execute("SELECT * FROM idea WHERE id = ?", (job["idea_id"],)).fetchone()
-        evidence = json.loads(idea["evidence"] or "[]")
 
-        # 1. decisions schema
+        # 1. concept schema
         try:
-            jsonschema.validate(instance=decisions, schema=DECISIONS_SCHEMA)
+            jsonschema.validate(instance=concept, schema=CONCEPT_SCHEMA)
         except jsonschema.ValidationError as exc:
-            raise SpecError(f"decisions: {list(exc.path) or '<root>'}: {exc.message}")
-        # 2-5. markdown
-        validate_markdown(markdown, evidence)
+            raise SpecError(f"concept: {list(exc.path) or '<root>'}: {exc.message}")
+        # 2-8. markdown
+        validate_markdown(markdown, concept)
 
         version = conn.execute(
             "SELECT COALESCE(MAX(version), 0) FROM idea_doc WHERE idea_id = ?",
             (idea["id"],)).fetchone()[0] + 1
-        # persist DB row
         conn.execute(
             "INSERT INTO idea_doc (idea_id, version, decisions, markdown, html, model, created_at) "
             "VALUES (?,?,?,?,?,?,?)",
-            (idea["id"], version, json.dumps(decisions), markdown, html, None, int(time.time())))
+            (idea["id"], version, json.dumps(concept), markdown, None, None, int(time.time())))
         conn.execute(
             "UPDATE doc_job SET status='done', finished_at=? WHERE id=?",
             (int(time.time()), job_id))
         conn.commit()
         status, rows_written = "ok", 1
 
-        # persist files
         out = config.SPECS_DIR / _slug(idea["title"]) / f"v{version}"
         out.mkdir(parents=True, exist_ok=True)
-        (out / "DESIGN.md").write_text(markdown)
-        (out / "decisions.json").write_text(json.dumps(decisions, indent=2))
-        if html:
-            (out / "DESIGN.html").write_text(html)
-        print(f"spec {job_id}: v{version} stored for idea {idea['id']} → {out}")
+        (out / "CONCEPT.md").write_text(markdown)
+        (out / "concept.json").write_text(json.dumps(concept, indent=2))
+        print(f"concept {job_id}: v{version} stored for idea {idea['id']} → {out}")
     except SpecError as exc:
         error = str(exc)
-        print(f"Violet Scout: spec ingest failed: {exc}")
-    except Exception as exc:  # include jsonschema/other; must roll back
+        print(f"Violet Scout: concept ingest failed: {exc}")
+    except Exception as exc:  # jsonschema/other; must roll back
         error = str(exc)
-        print(f"Violet Scout: spec ingest unexpected error: {exc}")
+        print(f"Violet Scout: concept ingest unexpected error: {exc}")
     finally:
         try:
             _id = conn.execute(
@@ -218,7 +249,7 @@ def _handle_fail(job_id: int, mark_failed: bool, reason: str) -> None:
         conn.commit()
     finally:
         conn.close()
-    print(f"Violet Scout: spec ingest failed: {reason}")
+    print(f"Violet Scout: concept ingest failed: {reason}")
 
 
 def main(argv: list[str] | None = None) -> int:

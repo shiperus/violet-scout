@@ -70,35 +70,14 @@ def _spec_version(conn, idea_id: int, version: int = 0):
     return dict(row) if row else None
 
 
-# ---- Standalone spec page (fallback when a stored version has no LLM HTML) ----
+# ---- Standalone concept page (markdown-only; concepts store no LLM HTML) ----
 def _slug_anchor(title: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9 _-]", "", title).strip().lower().replace(" ", "-")
     return s or "section"
 
 
-_DOC_MD = MarkdownIt("commonmark", {"html": True}).enable("table")
-_ORIG_DOC_FENCE = _DOC_MD.renderer.rules["fence"]
-
-
-def _doc_fence(tokens, idx, options, env):
-    t = tokens[idx]
-    if t.info.strip() == "mermaid":
-        n = env.setdefault("next_diagram", 1)
-        env["next_diagram"] = n + 1
-        return (
-            f'<figure class="dia"><div class="bar"><span><b>Figure {n}.</b> Diagram</span>'
-            f'<button data-zoom="d{n}">Enlarge</button></div>'
-            f'<div class="mm wait" id="d{n}"></div></figure>\n'
-            f'<script type="text/plain" id="src-d{n}">\n{t.content.strip()}\n</script>\n')
-    return _ORIG_DOC_FENCE(tokens, idx, options, env)
-
-
-_DOC_MD.renderer.rules["fence"] = _doc_fence
-
-
-def _doc_sections(markdown: str) -> tuple[list[dict], list[str]]:
-    """Split on '## ' headings; render each body with the diagram fence, sharing
-    one env so diagram ids (d1, d2, …) stay unique across sections."""
+def _concept_sections(markdown: str) -> list[dict]:
+    """Split on '## ' headings and render each body, sharing one markdown env."""
     parts: list[tuple[str, list[str]]] = []
     cur = None
     buf: list[str] = []
@@ -112,36 +91,27 @@ def _doc_sections(markdown: str) -> tuple[list[dict], list[str]]:
             buf.append(ln)
     if cur:
         parts.append((cur, buf))
-
     shared: dict = {}
     sections = []
     for title, body in parts:
         sections.append({
             "slug": _slug_anchor(title), "title": title,
-            "html": _DOC_MD.render("\n".join(body), shared),
+            "html": _MD.render("\n".join(body), shared),
         })
-    ids = [f"d{n}" for n in range(1, shared.get("next_diagram", 1))]
-    return sections, ids
+    return sections
 
 
-def render_spec_doc(markdown: str, idea: dict, version: int,
-                    decisions: dict | None = None) -> str:
-    sections, ids = _doc_sections(markdown)
+def render_concept_doc(markdown: str, idea: dict, version: int) -> str:
+    sections = _concept_sections(markdown)
     facts = [f"<span><b>Domain</b> {idea['domain']}</span>",
              f"<span><b>Version</b> v{version}</span>"]
     if idea.get("mvp_weeks"):
         facts.append(f"<span><b>MVP</b> ~{idea['mvp_weeks']} wk</span>")
-    if decisions:
-        stack = decisions.get("stack", {})
-        if stack.get("engine_or_platform"):
-            facts.append(f"<span><b>Engine</b> {stack['engine_or_platform']}</span>")
-        if stack.get("min_target"):
-            facts.append(f"<span><b>Targets</b> {stack['min_target']}</span>")
-    tpl = templates.env.get_template("spec_document.html")
+    tpl = templates.env.get_template("concept_document.html")
     return tpl.render(
         title=idea["title"], pitch=idea.get("pitch") or "", domain=idea["domain"],
         facts=facts, toc=[{"slug": s["slug"], "title": s["title"]} for s in sections],
-        sections=sections, diagram_ids=json.dumps(ids))
+        sections=sections)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["fromjson"] = json.loads
 templates.env.filters["pct"] = pct
@@ -324,8 +294,8 @@ def idea_spec(idea_id: int, request: Request, conn=Depends(get_conn), version: i
 
 @app.get("/ideas/{idea_id}/spec/doc", response_class=HTMLResponse)
 def spec_doc(idea_id: int, conn=Depends(get_conn), version: int = 0):
-    """Standalone pretty page for a spec version: the LLM-written DESIGN.html
-    if stored, otherwise a server render of the markdown."""
+    """Standalone page for a concept version: a stored html page if present
+    (legacy design docs keep theirs), otherwise a server render of the markdown."""
     if not conn.execute("SELECT 1 FROM idea WHERE id=?", (idea_id,)).fetchone():
         raise HTTPException(404, "idea not found")
     ver = _spec_version(conn, idea_id, version)
@@ -335,8 +305,7 @@ def spec_doc(idea_id: int, conn=Depends(get_conn), version: int = 0):
         return HTMLResponse(ver["html"])
     idea = dict(conn.execute(
         "SELECT title, domain, pitch, mvp_weeks FROM idea WHERE id=?", (idea_id,)).fetchone())
-    decisions = json.loads(ver.get("decisions") or "{}")
-    return HTMLResponse(render_spec_doc(ver["markdown"], idea, ver["version"], decisions))
+    return HTMLResponse(render_concept_doc(ver["markdown"], idea, ver["version"]))
 
 
 @app.get("/ideas/{idea_id}/spec/download", response_class=PlainTextResponse)
@@ -386,10 +355,10 @@ async def spec_upload(idea_id: int, request: Request, conn=Depends(get_conn),
                       md: UploadFile = File(...)):
     """Accept a user-supplied Markdown spec and store it as the next version.
 
-    Bypasses the LLM-oriented validation in spec_ingest.py (decisions schema,
-    min words/section, required Mermaid, evidence-ref matching) — this is a
+    Bypasses the LLM-oriented validation in spec_ingest.py (concept schema,
+    required sections, word limit, evidence rules) — this is a
     hand-authored doc, so only minimal sanity checks apply. The pretty HTML is
-    generated server-side from the uploaded markdown via render_spec_doc().
+    generated server-side from the uploaded markdown via render_concept_doc().
     """
     info = conn.execute("SELECT status FROM idea WHERE id=?", (idea_id,)).fetchone()
     if not info:
@@ -416,7 +385,7 @@ async def spec_upload(idea_id: int, request: Request, conn=Depends(get_conn),
     version = conn.execute(
         "SELECT COALESCE(MAX(version), 0) FROM idea_doc WHERE idea_id=?",
         (idea_id,)).fetchone()[0] + 1
-    html = render_spec_doc(markdown, idea, version, None)
+    html = render_concept_doc(markdown, idea, version)
 
     started = int(time.time())
     conn.execute(
@@ -435,8 +404,8 @@ async def spec_upload(idea_id: int, request: Request, conn=Depends(get_conn),
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", idea["title"]).strip("-").lower() or "idea"
     out = config.SPECS_DIR / slug / f"v{version}"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "DESIGN.md").write_text(markdown)
-    (out / "DESIGN.html").write_text(html)
+    (out / "CONCEPT.md").write_text(markdown)
+    (out / "CONCEPT.html").write_text(html)
     db.log_run(conn, f"spec:{idea_id}", started, int(time.time()), "ok", 1, "")
     return idea_spec(idea_id, request, conn)
 

@@ -73,6 +73,22 @@ def test_timeout_marks_failed_and_logs_run(tmp_path, monkeypatch):
     assert run["job"] == f"spec:{iid}" and run["status"] == "failed"
 
 
+def test_dispatch_runs_idea_concept_skill(tmp_path, monkeypatch):
+    iid = _seed(tmp_path, monkeypatch)
+    conn = db.connect()
+    _queue(conn, iid, int(time.time()))
+    conn.close()
+    captured = {}
+
+    def fake_run(cmd, timeout=None, check=False):
+        captured["cmd"] = cmd
+        raise sd.subprocess.TimeoutExpired("hermes", 900)
+
+    monkeypatch.setattr(sd.subprocess, "run", fake_run)
+    assert sd.main() == 1  # timeout path, just so we can inspect the command
+    assert any("idea-concept" in str(a) for a in captured["cmd"])
+
+
 def test_stale_running_job_reset_to_failed(tmp_path, monkeypatch):
     _seed(tmp_path, monkeypatch)
     conn = db.connect()

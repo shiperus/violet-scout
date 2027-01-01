@@ -1,4 +1,4 @@
-"""Build /tmp/spec/<job_id>/context.json for the idea-spec skill (v3).
+"""Build /tmp/spec/<job_id>/context.json for the idea-concept skill (v3).
 
 Resolves a queued/running doc_job into a single JSON file the LLM reads, so it
 never queries the DB directly. Includes the idea, its scores/reasons, every
