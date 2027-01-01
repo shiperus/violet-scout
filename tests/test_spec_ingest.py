@@ -43,6 +43,9 @@ def _big(label, n=12):
 
 def _concept_md():
     return f"""# Evergreen Climb — Concept
+
+> **Judged as:** a climbing game. Closest: Alpha Peak, Beta Peak, Gamma Peak.
+
 ## Pitch
 {_big('pitch')}
 ## Who it is for
@@ -75,6 +78,9 @@ https://example.com/trend
 
 def _concept():
     return {
+        "searches": ["climbing", "mountain", "idle climb", "cozy mountain"],
+        "competitors": [{"name": n, "url": "https://example.com/x", "overlap": "climbing",
+                         "takeaway": "t"} for n in ("Alpha Peak", "Beta Peak", "Gamma Peak")],
         "verdict": "Prototype",
         "assumption": "this is fun after the first session",
         "prototype": {"days": 3, "pass_mark": "2 of 3 people reopen it without being asked"},
@@ -232,3 +238,35 @@ def test_spec_context_current_note_empty_is_omitted(tmp_path, monkeypatch):
     assert spec_context.main([str(jid)]) == 0
     ctx = json.loads((tmp_path / "spec_tmp" / str(jid) / "context.json").read_text())
     assert ctx["operator_notes"] == []
+
+
+def _rejected(tmp_path, monkeypatch, capsys, md, concept):
+    _, jid = _seed(tmp_path, monkeypatch)
+    _write_files(tmp_path, jid, md, concept)
+    assert spec_ingest.ingest(jid) == 1
+    return capsys.readouterr().out
+
+
+def test_rejects_pass_mark_based_on_opinion(tmp_path, monkeypatch, capsys):
+    c = _concept()
+    c["prototype"]["pass_mark"] = "3 of 5 people say they'd reopen it tomorrow"
+    assert "what people say" in _rejected(tmp_path, monkeypatch, capsys, _concept_md(), c)
+
+
+def test_rejects_too_few_competitors_or_searches(tmp_path, monkeypatch, capsys):
+    for key in ("competitors", "searches"):
+        c = _concept()
+        c[key] = c[key][:2]
+        sub = tmp_path / key
+        sub.mkdir()
+        assert key in _rejected(sub, monkeypatch, capsys, _concept_md(), c)
+
+
+def test_rejects_competitor_missing_from_the_doc(tmp_path, monkeypatch, capsys):
+    md = _concept_md().replace("Gamma Peak", "others")
+    assert "Gamma Peak" in _rejected(tmp_path, monkeypatch, capsys, md, _concept())
+
+
+def test_rejects_missing_judged_as(tmp_path, monkeypatch, capsys):
+    md = _concept_md().replace("**Judged as:**", "Judged:")
+    assert "Judged as" in _rejected(tmp_path, monkeypatch, capsys, md, _concept())

@@ -4,6 +4,9 @@
 > **Prototype**, **Park** or **Drop**. The idea is untested — nothing here
 > designs the product. A technical-design step happens only after a prototype
 > passes.
+>
+> **Judged as:** _Replace with: one or two sentences saying what product this judges:
+> its form, its main action and its stakes, taken from the operator's note._
 
 ## Pitch
 
@@ -27,7 +30,8 @@ _Replace with a table, one claim per row. Each row's kind column must say
 `Evidence` (a source says it — give the URL or the Violet Scout ref in the source
 column) or `Guess` (you believe it — put what would prove it in the source
 column). Anything about what people will like, buy or return to is a Guess. A
-rising category shows interest in the category, not in this idea._
+rising category shows interest in the category, not in this idea. Include the
+closest competitors, with base price and review score._
 
 | Claim | Evidence/Guess | Source / would prove it |
 | ----- | -------------- | ----------------------- |
