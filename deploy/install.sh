@@ -34,9 +34,9 @@ mkdir -p data
 HERMES_SKILLS_DIR="${TS_HERMES_SKILLS_DIR:-$HOME/.hermes/profiles/coding/skills}"
 echo "==> Hermes skills (optional)"
 if [[ -d "$HOME/.hermes" ]]; then
-    mkdir -p "$HERMES_SKILLS_DIR/trend-scout" "$HERMES_SKILLS_DIR/idea-spec"
+    mkdir -p "$HERMES_SKILLS_DIR/trend-scout" "$HERMES_SKILLS_DIR/idea-concept"
     ln -sf "$ROOT/skill/trend-scout/SKILL.md" "$HERMES_SKILLS_DIR/trend-scout/SKILL.md"
-    ln -sf "$ROOT/skill/idea-spec/SKILL.md" "$HERMES_SKILLS_DIR/idea-spec/SKILL.md"
+    ln -sf "$ROOT/skill/idea-concept/SKILL.md" "$HERMES_SKILLS_DIR/idea-concept/SKILL.md"
     echo "    linked skills into $HERMES_SKILLS_DIR"
     echo "    (if your repo path differs from the skills' ROOT default, edit the"
     echo "     'ROOT=' line at the top of each SKILL.md)"

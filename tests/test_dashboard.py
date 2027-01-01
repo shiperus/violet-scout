@@ -240,10 +240,10 @@ def test_spec_tab_read_and_regenerate(client):
     frag = c.get(f"/ideas/{iid}/spec").text
     assert "View doc" in frag and "Download .md" in frag and 'class="btn-primary"' in frag
 
-    # no stored HTML -> /spec/doc falls back to a server-rendered standalone page
+    # no stored HTML -> /spec/doc falls back to a server-rendered concept page
     doc = c.get(f"/ideas/{iid}/spec/doc?version=1")
-    assert doc.status_code == 200 and "Technical Design" in doc.text
-    assert "data-zoom" in doc.text  # the mermaid figure + enlarge button rendered
+    assert doc.status_code == 200 and "Concept" in doc.text and "Cozy Harvest" in doc.text
+    assert "Architecture" in doc.text  # the markdown sections rendered
 
     dl = c.get(f"/ideas/{iid}/spec/download?version=1")
     assert dl.status_code == 200 and "## Architecture" in dl.text
@@ -354,7 +354,7 @@ def test_spec_tab_shows_generating_when_job_running(client):
     conn.commit()
     conn.close()
     frag = c.get(f"/ideas/{iid}/spec").text
-    assert "Generating spec" in frag
+    assert "Generating concept" in frag
 
 
 def test_ideas_direct_status_url(client):

@@ -12,9 +12,9 @@ build, and shows everything on a local dashboard.
 - **Synthesize** — a weekly run computes 7-day deltas and an LLM agent writes
   a validated report: 3 game + 3 app ideas, each ranked, scored
   (demand/gap/feasibility) with reasons, citing real evidence.
-- **Spec** — move an idea to **Building** and a technical design doc
-  generates in the background, with the agent picking a stack per idea
-  (Godot/Unity/Unreal for games; Compose/KMP/Flutter for apps).
+- **Concept** — move an idea to **Building** and a one-page concept doc
+  generates in the background, so you can decide to prototype, park or drop it
+  before any design or build work.
 - **Dashboard** — FastAPI + HTMX: ideas board, trends charts, reports, run
   health.
 
@@ -60,10 +60,10 @@ component calls another directly.
                         │  → inserts → digest                          │
                         └─────────────────────────────────────────────┘
 
- Spec generation (click "Building"):
- feedback API → queued `doc_job` → 10-min dispatcher → Hermes `idea-spec`
- skill (context → decisions → markdown) → spec_ingest.py validates → stores a
- versioned spec → shown in the Spec tab.
+ Concept generation (click "Building"):
+ feedback API → queued `doc_job` → 10-min dispatcher → Hermes `idea-concept`
+ skill (context → research → concept.json + CONCEPT.md) → spec_ingest.py validates → stores a
+ versioned concept → shown in the Concept tab.
 ```
 
 Collectors write; the dashboard reads everything and writes only `feedback`;
@@ -106,9 +106,9 @@ Hermes (through the skills) writes validated reports and specs.
 bin/           collect_all, trends, ingest, stale_check, spec_{context,dispatch,ingest}
 collectors/    base + steam + gplay (one module, shared interface)
 dashboard/     FastAPI app + Jinja2/HTMX templates + static
-schema/        db.sql, report.schema.json, decisions.schema.json, migrations/
-templates/     spec_game.md / spec_app.md (stack chosen per idea)
-skill/         trend-scout + idea-spec (Hermes skills)
+schema/        db.sql, report.schema.json, concept.schema.json, migrations/
+templates/     concept.md
+skill/         trend-scout + idea-concept (Hermes skills)
 deploy/        install.sh + systemd unit template
 tests/         offline suite + recorded fixtures
 ```
@@ -121,7 +121,7 @@ tests/         offline suite + recorded fixtures
 - The SQLite DB lives in `data/trends.db` (WAL); `data/` is git-ignored.
 
 <details>
-<summary><strong>Advanced setup: enabling the LLM features (weekly report / specs)</strong></summary>
+<summary><strong>Advanced setup: enabling the LLM features (weekly report / concepts)</strong></summary>
 
 These run through **Hermes Agent** and need two things:
 
@@ -129,7 +129,7 @@ These run through **Hermes Agent** and need two things:
 2. **The two skills linked into Hermes.** `install.sh` does this
    automatically when it finds `~/.hermes`; otherwise set
    `TS_HERMES_SKILLS_DIR` to your Hermes skills dir and symlink
-   `skill/trend-scout` and `skill/idea-spec`.
+   `skill/trend-scout` and `skill/idea-concept`.
 
 Then create the cron jobs (install.sh prints these):
 

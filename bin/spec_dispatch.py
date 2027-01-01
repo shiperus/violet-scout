@@ -1,9 +1,9 @@
 """Spec generation dispatcher (v3). No-agent cron, every 10 minutes.
 
-Claims the oldest queued doc_job and runs a single idea-spec generation through
-Hermes one-shot mode. spec_ingest.py marks a job `done`; the dispatcher only
-marks failures (timeout, hermes error, crashed run). When the queue is empty it
-exits immediately without calling Hermes — no LLM tokens spent.
+Claims the oldest queued doc_job and runs a single idea-concept generation
+through Hermes one-shot mode. spec_ingest.py marks a job `done`; the dispatcher
+only marks failures (timeout, hermes error, crashed run). When the queue is empty
+it exits immediately without calling Hermes — no LLM tokens spent.
 
 Stale handling: a job left `running` for more than STUCK_SECONDS (e.g. after a
 reboot) is reset to `failed` with error 'stale'.
@@ -57,8 +57,8 @@ def main(argv: list[str] | None = None) -> int:
     reason = None
     try:
         subprocess.run(
-            ["hermes", "chat", "-Q", "-s", "idea-spec",
-             "-q", f"Run the idea-spec skill for doc_job {job['id']}"],
+            ["hermes", "chat", "-Q", "-s", "idea-concept",
+             "-q", f"Run the idea-concept skill for doc_job {job['id']}"],
             timeout=RUN_TIMEOUT, check=True)
         # Success: the skill's spec_ingest.py marks the job done and logs run_log.
     except subprocess.TimeoutExpired:

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "assumption", "prototype", "technical_risk",
+               "reasons_not_to_build", "evidence"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["Prototype", "Park", "Drop"] },
+    "assumption": { "type": "string", "minLength": 1 },
+    "prototype": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["days", "pass_mark"],
+      "properties": {
+        "days": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "pass_mark": { "type": "string", "minLength": 1 }
+      }
+    },
+    "technical_risk": { "type": "string", "minLength": 1 },
+    "reasons_not_to_build": {
+      "type": "array",
+      "minItems": 3,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "kind"],
+        "properties": {
+          "claim": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["Evidence", "Guess"] },
+          "source": { "type": "string" },
+          "would_prove": { "type": "string" }
+        }
+      }
+    },
+    "competitors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "takeaway"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "url": { "type": "string" },
+          "takeaway": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

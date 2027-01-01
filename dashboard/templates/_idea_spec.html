@@ -1,7 +1,7 @@
 {% if job and job.status in ('queued','running') %}
 <div class="spec-status" hx-get="/ideas/{{ idea_id }}/spec" hx-trigger="every 10s" hx-swap="outerHTML">
-  <p class="muted">Generating spec… <span class="pill {{ job.status }}">{{ job.status }}</span></p>
-  <p class="muted">The worker checks the queue every 10 minutes; a spec takes ~1–3 min of LLM work once started.</p>
+  <p class="muted">Generating concept… <span class="pill {{ job.status }}">{{ job.status }}</span></p>
+  <p class="muted">The worker checks the queue every 10 minutes; a concept takes ~1–3 min of LLM work once started.</p>
 </div>
 
 {% elif version %}
@@ -12,7 +12,7 @@
       {% for v in versions %}<option value="{{ v }}" {{ 'selected' if v == version.version }}>v{{ v }}</option>{% endfor %}
     </select>
     <button class="btn-primary" {% if status == 'building' %}hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
-            hx-target="#spec-body" hx-swap="innerHTML"{% else %}disabled title="Move this idea to Building to rebuild"{% endif %}>Rebuild Doc</button>
+            hx-target="#spec-body" hx-swap="innerHTML"{% else %}disabled title="Move this idea to Building to regenerate"{% endif %}>Regenerate</button>
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/download?version={{ version.version }}">Download .md</a>
     <a class="act-link" href="/ideas/{{ idea_id }}/spec/doc?version={{ version.version }}"
        target="_blank" rel="noopener">View doc</a>
@@ -42,10 +42,10 @@ function specLoadVer(v) {
 
 {% else %}
 <div class="spec-status">
-  <p class="muted">No spec yet.{% if status != 'building' %} Move this idea to <b>Building</b> to generate its technical design.{% endif %}</p>
+  <p class="muted">No concept yet.{% if status != 'building' %} Move this idea to <b>Building</b> to generate its concept.{% endif %}</p>
   {% if status == 'building' %}
   <button hx-post="/api/ideas/{{ idea_id }}/spec/regenerate"
-          hx-target="#spec-body" hx-swap="innerHTML">Generate</button>
+          hx-target="#spec-body" hx-swap="innerHTML">Generate concept</button>
   <form class="spec-upload" hx-post="/api/ideas/{{ idea_id }}/spec/upload"
         hx-target="#spec-body" hx-swap="innerHTML" hx-encoding="multipart/form-data"
         enctype="multipart/form-data">
