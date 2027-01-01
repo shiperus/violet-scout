@@ -200,28 +200,35 @@ def test_e2e_dispatcher_to_done(tmp_path, monkeypatch):
     assert conn.execute("select count(*) from idea_doc").fetchone()[0] == 1
     conn.close()
 
-def test_spec_context_includes_notes_from_both_stores(tmp_path, monkeypatch):
-    """Doc-gen context must gather operator notes from BOTH the versioned
-    Note tab (idea_note) and legacy feedback rows, newest first."""
+def test_spec_context_includes_only_current_note(tmp_path, monkeypatch):
+    """Doc-gen context carries only the CURRENT note (idea.note) — the Note
+    tab's live value — not the whole history or legacy feedback notes."""
     iid, jid = _seed(tmp_path, monkeypatch)
     conn = db.connect()
-    # legacy feedback note (older)
+    # A history of past notes + a legacy feedback note must NOT bleed through.
+    conn.execute("insert into idea_note (idea_id, version, note, created_at) "
+                 "values (?, 1, 'older note', 1000)", (iid,))
+    conn.execute("insert into idea_note (idea_id, version, note, created_at) "
+                 "values (?, 2, 'latest note', 2000)", (iid,))
     conn.execute("insert into feedback (idea_id, status, note, created_at) "
-                 "values (?, 'liked', 'legacy: keep the ASCII art', 1000)", (iid,))
-    # new Note-tab version (newer timestamps)
-    conn.execute("insert into idea_note (idea_id, version, note, created_at) "
-                 "values (?, 1, 'latest: cut the tutorial', 3000)", (iid,))
-    conn.execute("insert into idea_note (idea_id, version, note, created_at) "
-                 "values (?, 2, 'v2: make onboarding optional', 4000)", (iid,))
+                 "values (?, 'liked', 'legacy note', 1500)", (iid,))
+    # idea.note is the live/current value the Note tab keeps in sync
+    conn.execute("update idea set note=? where id=?", ("current live note", iid))
     conn.commit()
     conn.close()
 
     assert spec_context.main([str(jid)]) == 0
     ctx = json.loads((tmp_path / "spec_tmp" / str(jid) / "context.json").read_text())
-    notes = ctx["operator_notes"]
-    # newest first, all three gathered, dedup-free
-    assert notes == [
-        "v2: make onboarding optional",
-        "latest: cut the tutorial",
-        "legacy: keep the ASCII art",
-    ]
+    assert ctx["operator_notes"] == ["current live note"]
+
+
+def test_spec_context_current_note_empty_is_omitted(tmp_path, monkeypatch):
+    iid, jid = _seed(tmp_path, monkeypatch)
+    conn = db.connect()
+    conn.execute("insert into idea_note (idea_id, version, note, created_at) "
+                 "values (?, 1, 'history only, no current note', 1000)", (iid,))
+    conn.commit()
+    conn.close()
+    assert spec_context.main([str(jid)]) == 0
+    ctx = json.loads((tmp_path / "spec_tmp" / str(jid) / "context.json").read_text())
+    assert ctx["operator_notes"] == []

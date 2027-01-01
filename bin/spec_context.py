@@ -1,8 +1,8 @@
 """Build /tmp/spec/<job_id>/context.json for the idea-concept skill (v3).
 
 Resolves a queued/running doc_job into a single JSON file the LLM reads, so it
-never queries the DB directly. Includes the idea, its scores/reasons, every
-every operator note left on it (newest first), the trend evidence resolved from the report's
+never queries the DB directly. Includes the idea, its scores/reasons, the
+current operator note, the trend evidence resolved from the report's
 stored trends.json, the previous spec (when regenerating), next version number,
 and the stack options per domain.
 
@@ -67,26 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     prev = conn.execute(
         "SELECT decisions, markdown, version FROM idea_doc WHERE idea_id = ? "
         "ORDER BY version DESC LIMIT 1", (idea["id"],)).fetchone()
-    # Operator notes feed doc generation. Gather them from BOTH stores so the
-    # new versioned Note tab (idea_note, newest first) and any legacy feedback
-    # notes both count, newest first overall, with the current note first.
-    note_rows = conn.execute(
-        "SELECT note, created_at FROM idea_note WHERE idea_id = ? AND note != '' "
-        "ORDER BY version DESC", (idea["id"],)).fetchall()
-    fb_rows = conn.execute(
-        "SELECT note, created_at FROM feedback WHERE idea_id = ? "
-        "AND note IS NOT NULL AND note != '' "
-        "ORDER BY id DESC", (idea["id"],)).fetchall()
-    merged: list[str] = []
-    seen: set[str] = set()
-    for r in sorted(list(note_rows) + list(fb_rows),
-                    key=lambda r: r["created_at"], reverse=True):
-        n = r["note"].strip()
-        if not n or n in seen:
-            continue
-        seen.add(n)
-        merged.append(n)
-    notes = merged
+    # Only the CURRENT note feeds doc generation (the Note tab's live value,
+    # idea.note). Past note history stays in idea_note for the UI; generation
+    # sees just what the operator is presently saying.
+    notes = [idea["note"]] if (idea["note"] or "").strip() else []
     conn.close()
 
     previous_spec = ({"version": prev["version"],
