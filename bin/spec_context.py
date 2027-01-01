@@ -67,9 +67,26 @@ def main(argv: list[str] | None = None) -> int:
     prev = conn.execute(
         "SELECT decisions, markdown, version FROM idea_doc WHERE idea_id = ? "
         "ORDER BY version DESC LIMIT 1", (idea["id"],)).fetchone()
-    notes = [r["note"] for r in conn.execute(
-        "SELECT note FROM feedback WHERE idea_id = ? AND note IS NOT NULL AND note != '' "
-        "ORDER BY id DESC", (idea["id"],)).fetchall()]
+    # Operator notes feed doc generation. Gather them from BOTH stores so the
+    # new versioned Note tab (idea_note, newest first) and any legacy feedback
+    # notes both count, newest first overall, with the current note first.
+    note_rows = conn.execute(
+        "SELECT note, created_at FROM idea_note WHERE idea_id = ? AND note != '' "
+        "ORDER BY version DESC", (idea["id"],)).fetchall()
+    fb_rows = conn.execute(
+        "SELECT note, created_at FROM feedback WHERE idea_id = ? "
+        "AND note IS NOT NULL AND note != '' "
+        "ORDER BY id DESC", (idea["id"],)).fetchall()
+    merged: list[str] = []
+    seen: set[str] = set()
+    for r in sorted(list(note_rows) + list(fb_rows),
+                    key=lambda r: r["created_at"], reverse=True):
+        n = r["note"].strip()
+        if not n or n in seen:
+            continue
+        seen.add(n)
+        merged.append(n)
+    notes = merged
     conn.close()
 
     previous_spec = ({"version": prev["version"],
