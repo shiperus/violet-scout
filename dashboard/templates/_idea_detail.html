@@ -100,11 +100,9 @@
       {% for st, label in [('liked','Like'),('rejected','Reject'),('building','Build'),('archived','Archive')] %}
       <button class="act {{ st }}" data-act="{{ st }}"
               hx-post="/ideas/{{ idea.id }}/feedback"
-              hx-vals='{{ action_vals[st] }}'
-              hx-include="#idea-note-{{ idea.id }}" hx-swap="none" hx-target="#idea-detail">{{ label }}</button>
+              hx-vals='{{ action_vals[st] }}' hx-swap="none" hx-target="#idea-detail">{{ label }}</button>
       {% endfor %}
-      <input id="idea-note-{{ idea.id }}" class="note" name="note" placeholder="note (optional)">
-      <p class="note-hint">Moving to <b>Building</b> auto-generates a concept (see Concept tab).</p>
+      <p class="note-hint">Moving to <b>Building</b> auto-generates a concept (see Concept tab). Add your own note on the <b>Note</b> tab.</p>
     </div>
 
     <div class="edit-block">
