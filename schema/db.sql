@@ -57,8 +57,21 @@ CREATE TABLE IF NOT EXISTS idea (
   score_demand INTEGER, score_gap INTEGER, score_feasibility INTEGER,
   mvp_weeks    INTEGER,
   status       TEXT NOT NULL DEFAULT 'new'
-               CHECK (status IN ('new','liked','rejected','building','archived'))
+               CHECK (status IN ('new','liked','rejected','building','archived')),
+  note         TEXT
 );
+
+-- Versioned per-idea notes (mirror of idea_doc): current note is idea.note,
+-- every save appends a row here so the history is preserved.
+CREATE TABLE IF NOT EXISTS idea_note (
+  id          INTEGER PRIMARY KEY,
+  idea_id     INTEGER NOT NULL REFERENCES idea(id),
+  version     INTEGER NOT NULL,
+  note        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (idea_id, version)
+);
+CREATE INDEX IF NOT EXISTS idx_idea_note_idea ON idea_note (idea_id, version);
 
 -- Operator feedback, read back by the skill on the next run
 CREATE TABLE IF NOT EXISTS feedback (

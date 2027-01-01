@@ -3,6 +3,8 @@
     <button class="on" data-tab="overview" onclick="tsShow('overview')">Overview</button>
     <button data-tab="spec" onclick="tsShow('spec')"
             hx-get="/ideas/{{ idea.id }}/spec" hx-target="#spec-body" hx-swap="innerHTML">Concept</button>
+    <button data-tab="note" onclick="tsShow('note')"
+            hx-get="/ideas/{{ idea.id }}/note" hx-target="#note-body" hx-swap="innerHTML">Note</button>
   </div>
 
   <div id="overview-body">
@@ -129,12 +131,14 @@
   </div>
 
   <div id="spec-body" hidden><p class="empty">Loading…</p></div>
+  <div id="note-body" hidden><p class="empty">Loading…</p></div>
 </div>
 
 <script>
 function tsShow(tab) {
   document.getElementById('overview-body').hidden = (tab !== 'overview');
   document.getElementById('spec-body').hidden = (tab !== 'spec');
+  document.getElementById('note-body').hidden = (tab !== 'note');
   document.querySelectorAll('.detail-tabs button').forEach(function (b) {
     b.classList.toggle('on', b.dataset.tab === tab);
   });

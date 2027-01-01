@@ -157,6 +157,24 @@ def log_run(conn: sqlite3.Connection, job: str, started_at: int, finished_at: in
     conn.commit()
 
 
+def save_note(conn: sqlite3.Connection, idea_id: int, note: str) -> int:
+    """Set idea.note (replace) and append a versioned row to idea_note so the
+    note history is preserved (mirrors idea_doc versioning). No-op when note is
+    empty. Returns the new version number."""
+    note = (note or "").strip()
+    if not note:
+        return 0
+    conn.execute("UPDATE idea SET note = ? WHERE id = ?", (note, idea_id))
+    version = conn.execute(
+        "SELECT COALESCE(MAX(version), 0) FROM idea_note WHERE idea_id = ?",
+        (idea_id,)).fetchone()[0] + 1
+    conn.execute(
+        "INSERT INTO idea_note (idea_id, version, note, created_at) VALUES (?,?,?,?)",
+        (idea_id, version, note, int(time.time())))
+    conn.commit()
+    return version
+
+
 def create_idea(conn: sqlite3.Connection, title: str, domain: str, pitch: str,
                 evidence: list[str] | None = None, mvp_weeks: int | None = None,
                 status: str = "new") -> int:
